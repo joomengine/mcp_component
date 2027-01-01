@@ -36,6 +36,13 @@ jobs:
           ref: 5ee658dd07eb749dca43ed4722f6cca7eb8208cf
           path: build/jcb-source
           persist-credentials: false
+      - name: Check out the native translation source policy for upgrade acceptance
+        uses: actions/checkout@v7
+        with:
+          repository: extension-builder/joomla
+          ref: a8fc075ecd45dcd99bf34a3bcc7ed00f0c8f77cb
+          path: build/jcb-translation-source
+          persist-credentials: false
       - name: Check out the reviewed console plugin under test
         uses: actions/checkout@v7
         with:

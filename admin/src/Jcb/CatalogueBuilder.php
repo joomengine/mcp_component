@@ -228,6 +228,13 @@ final class CatalogueBuilder
 
 			$definition = ['nativeRoute' => $nativeRoute, 'required_extensions' => $route['required_extensions'] ?? [],
 				'required_permissions' => [['action' => 'core.manage', 'asset' => $component]]];
+			if (isset($route['form_contract']['source_create_disabled']) && $component === 'com_componentbuilder'
+				&& $route['controller'] === 'language_translation.add' && $method === 'POST')
+			{
+				$definition['required_permissions'][] = ['action' => 'language_translation.access', 'asset' => $component];
+				$definition['required_permissions'][] = ['action' => 'language_translation.create', 'asset' => $component];
+			}
+
 			$domain = $component === 'com_componentbuilder' ? 'jcb' : 'component_api';
 			$action = $add('action', ['provider_id' => $routeProvider, 'name' => $name, 'title' => $route['controller'] . ' (' . $method . ')',
 				'description' => 'Installed component API: ' . $method . ' ' . $route['route'], 'domain' => $domain,

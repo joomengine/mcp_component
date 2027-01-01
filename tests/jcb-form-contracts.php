@@ -264,21 +264,46 @@ PHP);
 	$translationModel = '<?php class Language_translationModel extends AdminModel { public function getForm($data = [], $loadData = true) { $form = $this->loadForm("com_componentbuilder.language_translation", "language_translation", []); %s return $form; } }';
 	$write('admin/src/Model/Language_translationModel.php', sprintf($translationModel, ''));
 	$write('admin/forms/language_translation.xml', '<form><field name="source" type="textarea" disabled="true" readonly="true" /></form>');
-	$translationRoute = ['controller' => 'language_translation.add', 'method' => 'POST'];
+	$translationRoute = ['controller' => 'language_translation.add', 'method' => 'POST',
+		'route' => '/v1/componentbuilder/language_translations', 'defaults' => ['component' => 'com_componentbuilder']];
 	$legacy = $contracts->forRoute($translationRoute);
-	$check($legacy['source_create_disabled'] === true, 'The unchanged native translation model exposes its unsupported source-create contract.');
+	$check($legacy['source_create_disabled'] === true && $legacy['schema']['properties']['source']['readOnly'],
+		'The unchanged native translation model exposes its unsupported source-create contract.');
+	$policy = str_replace('public function getForm', 'public const API_SOURCE_POLICY = "create"; public function getForm', $translationModel);
+	$enable = '$form->setFieldAttribute("source", "disabled", "false");'
+		. '$form->setFieldAttribute("source", "readonly", "false");'
+		. '$form->setFieldAttribute("source", "required", "true");';
+
 	foreach (['"true"', '"1"', '$disabled'] as $disabled)
 	{
-		$write('admin/src/Model/Language_translationModel.php', sprintf($translationModel,
-			'$form->setFieldAttribute("source", "disabled", ' . $disabled . ');'));
+		$write('admin/src/Model/Language_translationModel.php', sprintf($policy,
+			$enable . '$form->setFieldAttribute("source", "disabled", ' . $disabled . ');'));
 		$restricted = $contracts->forRoute($translationRoute);
 		$check($restricted['source_create_disabled'] === true,
 			'A disabling or unknown native attribute assignment does not advertise source creation.');
 	}
-	$write('admin/src/Model/Language_translationModel.php', sprintf($translationModel, '$form->setFieldAttribute("source", "disabled", "false");'));
+	foreach ([sprintf($translationModel, $enable), sprintf($policy, ''), sprintf($policy, str_replace('$form->', '$other->', $enable)),
+		sprintf($policy, '$form->setFieldAttribute("source", "disabled", "false");')] as $incomplete)
+	{
+		$write('admin/src/Model/Language_translationModel.php', $incomplete);
+		$check($contracts->forRoute($translationRoute)['source_create_disabled'], 'Incomplete or unrelated form changes cannot enable source creation.');
+	}
+
+	$write('admin/src/Model/Language_translationModel.php', sprintf($policy, $enable));
 	$updated = $contracts->forRoute($translationRoute);
 	$check($updated['source_create_disabled'] === false && $updated['fingerprint'] !== $legacy['fingerprint'],
-		'A source-fingerprinted native disabled-attribute adjustment removes the legacy create guard after synchronization.');
+		'The native create policy and its form adjustments change the synchronized contract.');
+	$check($updated['schema']['required'] === ['source'] && $updated['schema']['properties']['source']['type'] === 'string'
+		&& !isset($updated['schema']['properties']['source']['readOnly']) && $updated['fields']['source']['required']
+		&& !$updated['fields']['source']['readonly'] && !$updated['fields']['source']['disabled'],
+		'The source is a required writable string only for the observed POST.');
+	$patch = $contracts->forRoute(['method' => 'PATCH', 'controller' => 'language_translation.edit',
+		'route' => '/v1/componentbuilder/language_translations/:id'] + $translationRoute);
+	$check(!isset($patch['schema']['required']) && $patch['schema']['properties']['source']['readOnly']
+		&& $patch['fields']['source']['disabled'], 'Edit descriptions still protect source.');
+	$other = $contracts->forRoute(['defaults' => ['component' => 'com_example']] + $translationRoute);
+	$check(!isset($other['source_create_disabled']) && $other['schema']['properties']['source']['readOnly'],
+		'A different component cannot acquire a JCB-specific contract.');
 
 	// An optional argument inspects every controller of a real compiled package.
 	$installedRoot = $argv[1] ?? null;

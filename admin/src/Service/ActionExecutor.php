@@ -1247,6 +1247,7 @@ final class ActionExecutor
 
 		$desired = $operation === 'state' ? [($rule['state_field'] ?? 'state') => $input['state']] : ($input['data'] ?? []);
 		$preservedSource = $track === 'api' && JcbLanguageTranslation::preservesSource($resolved['binding']['configuration']);
+		$verifySource = $preservedSource || ($track === 'api' && JcbLanguageTranslation::isCreate($resolved['binding']['configuration']));
 
 		if ($preservedSource)
 		{
@@ -1286,7 +1287,9 @@ final class ActionExecutor
 
 		foreach ($desired as $field => $value)
 		{
-			if ($preservedSource && $field === 'source')
+			// Both the new and the preserved source require exact read-back, even
+			// when a customized catalogue marks this field as a request control.
+			if ($verifySource && $field === 'source')
 			{
 				if (!array_key_exists('source', $record))
 				{
@@ -1352,12 +1355,12 @@ final class ActionExecutor
 		if ($preservedSource)
 		{
 			$verification['preservedFields'][] = 'source';
+		}
 
-			if (in_array('source', $unobservable, true))
-			{
-				$verification['status'] = 'uncertain';
-				$verification['reason'] = 'The preserved source string could not be read back. Reconcile the language translation before another write.';
-			}
+		if ($verifySource && in_array('source', $unobservable, true))
+		{
+			$verification['status'] = 'uncertain';
+			$verification['reason'] = 'The source string could not be read back. Reconcile the language translation before another write.';
 		}
 
 		if ($controls !== [])

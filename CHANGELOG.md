@@ -4,6 +4,7 @@
 
 ### Fix
 
+- Create JCB language translations with a required source on supported native API installations. Verify the saved text independently and keep it immutable on subsequent edits.
 - Verify native article and category media read-back against the configured site root, accepting relative-to-absolute URL representation while retaining exact comparisons for other values.
 - Accept module publication schedules and article creation date/author fields, preserve customized catalogue definitions during upgrades, and verify native date storage using the authenticated API user's timezone when the installation identity is established.
 - Diagnose missing native article/banner create permissions before claiming a write, and document the restricted-user permissions needed without Super Users membership.

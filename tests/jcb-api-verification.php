@@ -387,6 +387,40 @@ $f = $fixture('integer', [], [], false, [], $translationForm + ['source_create_d
 $check(isset($f['executor']->plan('generated.widgets.create', ['data' => ['source' => 'Native API enabled this field']], Json::uuid())['confirmationToken']),
 	'An observed native source-form adjustment permits creating a plan after catalogue refresh.');
 
+foreach ([['name' => 'Missing'], ['source' => ''], ['source' => " \t\n"], ['source' => null], ['source' => 1],
+	['source' => false], ['source' => ['new']], ['source' => 'Valid', 'id' => 87], ['source' => 'Valid', 'a_id' => 87]] as $invalid)
+{
+	$bad = $fixture('integer', [], [], false, [], $translationForm + ['source_create_disabled' => false]);
+	try
+	{
+		$bad['executor']->plan('generated.widgets.create', ['data' => $invalid], Json::uuid());
+		throw new RuntimeException('Invalid translation source or identity entered an approved plan.');
+	}
+	catch (OperationException $error)
+	{
+		$check($error->getIdentifier() === 'INVALID_INPUT' && $bad['http']->requests === []
+			&& $bad['store']->find('plan') === [] && $bad['store']->find('lease') === [], 'Invalid creation data fails before any API call or lease.');
+	}
+}
+$createConfig = $f['catalogue']->action('generated.widgets.create')['binding']['configuration'];
+foreach ([$translationForm, [], ['source_create_disabled' => false, 'provenance' => ['form' => 'other']]] as $unknown)
+{
+	$check(JcbLanguageTranslation::blocksCreate(['api_form' => $unknown] + $createConfig),
+		'Unknown or stale native form evidence cannot authorize a translation create.');
+}
+foreach ([['body_defaults' => ['source' => 'Injected']], ['body_policy' => 'optional']] as $override)
+{
+	try
+	{
+		(new ApiRequestBuilder())->build(['data' => ['source' => 'Approved']], $override + $createConfig);
+		throw new RuntimeException('A binding cannot replace a translation source.');
+	}
+	catch (OperationException $error)
+	{
+		$check($error->getIdentifier() === 'BINDING_INVALID', 'A customized binding must still require the approved source.');
+	}
+}
+
 $configuration = $f['catalogue']->action('generated.widgets.update')['binding']['configuration'];
 foreach ([['route' => '/v1/example/language_translations/:id'], ['method' => 'PUT'], ['authentication' => 'other-token'],
 	['api_form' => array_replace_recursive($translationForm, ['provenance' => ['form' => 'other']])],
@@ -469,6 +503,39 @@ $replay = $f['dispatcher']->call('joomla_write_apply', ['confirmationToken' => $
 $check($result['verification']['status'] === 'verified' && $result['verification']['matchedFields'] === ['guid']
 	&& $replay['idempotentReplay'] && $f['http']->writes === 1 && count($f['http']->requests) === $count,
 	'The empty-object wire tool plan applies once, independently verifies its GUID and replays without new I/O.');
+
+// The native item exposes the GUID lists and named translation rows as attributes.
+// A POST echo alone cannot prove the approved source or its associations survived.
+$createForm = $translationForm + ['source_create_disabled' => false];
+$createData = ['source' => 'Sent to %s', 'components' => [$guid], 'modules' => [Json::uuid()], 'plugins' => [Json::uuid()],
+	'translation' => ['translation0' => ['language' => 'nl-NL', 'translation' => 'Verstuurd naar %s']]];
+$created = ['id' => 87] + $createData;
+$f = $fixture('integer', $created, $created, false, [], $createForm);
+$result = $run($f, 'create', ['data' => $createData], 'verified');
+$check(array_diff(array_keys($createData), $result['verification']['matchedFields']) === []
+	&& !isset($result['verification']['preservedFields'])
+	&& array_column($f['http']->requests, 'method') === ['POST', 'GET'],
+	'Creation independently verifies the new source, translation and each GUID list without claiming to preserve an existing source.');
+foreach (['source' => 'Sent to %d', 'translation' => array_values($createData['translation']), 'components' => [Json::uuid()]] as $name => $changed)
+{
+	$f = $fixture('integer', [$name => $changed] + $created, $created, false, [], $createForm);
+	$result = $run($f, 'create', ['data' => $createData], 'uncertain');
+	$check($result['verification']['differentFields'] === [$name], 'A changed translation field remains uncertain: ' . $name);
+}
+foreach ([[], ['source' => 'Filtered']] as $observedSource)
+{
+	$observed = $observedSource + array_diff_key($created, ['source' => true]);
+	$f = $fixture('integer', $observed, $created, false, [], $createForm);
+	$binding = $f['catalogue']->action('generated.widgets.create')['binding'];
+	$config = $binding['configuration'];
+	$config['api_form']['verification']['request_only'][] = 'source';
+	$f['store']->update('binding', ['configuration' => Json::encode($config)], ['id' => $binding['id']]);
+	$f['catalogue']->refresh();
+	$result = $run($f, 'create', ['data' => $createData], 'uncertain');
+	$check($result['verification'][$observedSource === [] ? 'unobservableFields' : 'differentFields'] === ['source'],
+		'Even a customized request-only control cannot waive independent verification of a created source.');
+}
+
 echo Json::encode(['checks' => $checks, 'generatedApiVerification' => 'passed with recording API and transactional state doubles',
 	'liveJoomla' => 'not run by this unit suite']) . PHP_EOL;
 restore_error_handler();
