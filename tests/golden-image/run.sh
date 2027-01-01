@@ -33,7 +33,12 @@ for attempt in $(seq 1 180); do
     tail -80 "$out/startup.log" >&2
     exit 1
   fi
-  if grep -qF 'Joomla CLI command succeeded: extension:install --path /usr/src/joomengine/jcb.zip' "$out/startup.log"; then
+  # The image redacts CLI arguments. Apache starts after the bootstrap commands
+  # finish, so wait for its listener and verify JCB in Joomla's own registry.
+  if compose exec -T joomla php -r 'exit(@fsockopen("127.0.0.1", 80, $errno, $error, 1) ? 0 : 1);' \
+    && compose exec -T joomla php /var/www/html/cli/joomla.php extension:list --type=component \
+       --no-interaction --no-ansi > "$out/components.log" 2>&1 \
+    && grep -Eiq '^[[:space:]]*com_componentbuilder[[:space:]].*component[[:space:]]+Yes[[:space:]]*$' "$out/components.log"; then
     ready=1
     break
   fi
@@ -41,6 +46,7 @@ for attempt in $(seq 1 180); do
 done
 if [[ "$ready" != 1 ]]; then
   tail -80 "$out/startup.log" >&2
+  if [[ -f "$out/components.log" ]]; then tail -50 "$out/components.log" >&2; fi
   echo 'The golden image did not finish its native Joomla/JCB installation.' >&2
   exit 1
 fi
@@ -80,7 +86,7 @@ fixture() {
 }
 fixture /tmp/mcp-component/tests/golden-image/prepare.php > "$out/prepare.log" 2>&1
 fixture /tmp/mcp-component/tests/integration/prepare-http.php >> "$out/prepare.log" 2>&1
-for suite in installation administration admin-pagination http field-defaults write-verification message-snapshot template-styles menu-components native-lists content-languages catalogue-mcp acl-mcp stdio stdio-endurance browser browser-pagination catalogue-page-limits jcb-api generated-api job-worker; do
+for suite in installation administration admin-pagination http field-defaults write-verification message-snapshot template-styles menu-components native-lists content-languages catalogue-mcp acl-mcp stdio local-media stdio-endurance browser browser-pagination catalogue-page-limits jcb-api generated-api job-worker; do
   fixture "/tmp/mcp-component/tests/integration/$suite.php" > "$out/$suite.log" 2>&1
 done
 fixture /tmp/mcp-plugin/tests/installed.php > "$out/console-plugin.log" 2>&1
