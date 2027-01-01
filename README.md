@@ -13,6 +13,7 @@ The actively maintained PHP successor to the original [Joomla MCP TypeScript pro
 | Understand administrator areas and manage the catalogue | [Administrator areas](docs/GETTING-STARTED.md#use-the-administrator-areas) |
 | Read tools, plan confirmed writes and inspect jobs | [First read](docs/GETTING-STARTED.md#connect-and-make-a-first-read), [write flow](docs/GETTING-STARTED.md#plan-and-confirm-writes), [jobs](docs/GETTING-STARTED.md#enable-jcb-operations-and-background-jobs) |
 | Set up JCB capabilities or use the local Joomla console | [JCB setup](docs/GETTING-STARTED.md#enable-jcb-operations-and-background-jobs), [console use](docs/GETTING-STARTED.md#use-the-local-joomla-console-without-an-ai) |
+| Upload a local photo or PDF with the console plugin | [Enable local media planning](docs/GETTING-STARTED.md#upload-a-local-media-file) |
 | Check an installation or connection problem | [Troubleshooting](docs/GETTING-STARTED.md#troubleshooting) |
 
 Support requires **Joomla 6.1–6.x**, **PHP 8.3 or later**, and the PHP extensions listed in [composer.json](composer.json). Production dependencies and installation data are already included; no Composer, Node.js or build step is required on the Joomla server.

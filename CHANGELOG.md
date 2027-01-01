@@ -2,6 +2,10 @@
 
 ## [[[NEXT_VERSION]]]
 
+### Addition
+
+- Create or replace local media files from approved staging directories in direct console stdio. Require an explicit media.write grant, bind the approved bytes to the plan and verify the stored file through Joomla Media.
+
 ### Fix
 
 - Verify native article and category media read-back against the configured site root, accepting relative-to-absolute URL representation while retaining exact comparisons for other values.

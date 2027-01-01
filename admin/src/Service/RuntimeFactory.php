@@ -39,6 +39,7 @@ use VDM\Component\JoomEngineMcp\Administrator\Contract\PrincipalInterface;
 use VDM\Component\JoomEngineMcp\Administrator\Database\JoomlaStore;
 use VDM\Component\JoomEngineMcp\Administrator\Handler\ApiHandler;
 use VDM\Component\JoomEngineMcp\Administrator\Handler\ApiRequestBuilder;
+use VDM\Component\JoomEngineMcp\Administrator\Handler\LocalMediaUpload;
 use VDM\Component\JoomEngineMcp\Administrator\Handler\NativeFactory;
 use VDM\Component\JoomEngineMcp\Administrator\Handler\NativeHandler;
 use VDM\Component\JoomEngineMcp\Administrator\Http\CurlClient;
@@ -152,12 +153,18 @@ final class RuntimeFactory
 
 		if ($application instanceof ConsoleApplication && $principal->isLocal())
 		{
-			$native = new NativeHandler(new NativeFactory(new JoomlaModelProvider($application), new JoomlaNativeOperations($application), $application,
+			$models = new JoomlaModelProvider($application);
+			$native = new NativeHandler(new NativeFactory($models, new JoomlaNativeOperations($application), $application,
 				new NativeMenuAssociations($this->database)));
 
 			foreach (NativeFactory::keys() as $key)
 			{
 				$handlers[$key] = $native;
+			}
+
+			if (!$worker && ($source = LocalMediaSource::fromEnvironment()) !== null)
+			{
+				$handlers['native.media.upload'] = new LocalMediaUpload($source, $models, JPATH_ROOT, $application->getInput());
 			}
 		}
 		elseif ($application instanceof ApiApplication && !$principal->isLocal())

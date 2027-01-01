@@ -78,7 +78,7 @@ final class BindingValidator
 			$this->validateRoute($binding['route'] ?? '');
 		}
 
-		if (str_starts_with($key, 'console.') && $track !== 'cli')
+		if ((str_starts_with($key, 'console.') || $key === 'native.media.upload') && $track !== 'cli')
 		{
 			throw new InvalidArgumentException('Console bindings are local-only.');
 		}

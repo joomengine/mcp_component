@@ -1,6 +1,6 @@
 {
     "source": "2cff50f4f6b440da3c684f9995a77efad32e1a36",
-    "runtimeSource": "39131dda224226688f17d93ec3b82b281962ae76fb09a85d4d7c36adb51cc766",
+    "runtimeSource": "b597f6cd25da4d702fdf81cd813398d57715cf53b77ca8a6dc28f13f5e95c3bb",
     "tools": [
         "joomla_sites_list",
         "joomla_capabilities",
@@ -31,7 +31,8 @@
         "joomla_job_cancel",
         "joomla_job_redispatch",
         "joomla_job_artifacts",
-        "joomla_job_artifact_read"
+        "joomla_job_artifact_read",
+        "joomla_media_file_upload_plan"
     ],
     "upstreamTools": [
         "joomla_sites_list",
@@ -65,7 +66,8 @@
         "joomla_job_cancel",
         "joomla_job_redispatch",
         "joomla_job_artifacts",
-        "joomla_job_artifact_read"
+        "joomla_job_artifact_read",
+        "joomla_media_file_upload_plan"
     ],
     "runtimeSchemaOverrides": {
         "joomla_permission_request": "Permission scopes come from enabled, authorized write actions in the installed database catalogue, including extension providers. The immutable source enum described only the original core catalogue; Permissions remains the authoritative scope and ACL check.",
@@ -1287,7 +1289,8 @@
             "actionId": 172,
             "api": true,
             "native": false,
-            "stage": "inventoried"
+            "stage": "inventoried",
+            "runtimeNative": "native.media.upload"
         },
         {
             "action": "media.files.delete",
@@ -1315,7 +1318,8 @@
             "actionId": 176,
             "api": true,
             "native": false,
-            "stage": "inventoried"
+            "stage": "inventoried",
+            "runtimeNative": "native.media.upload"
         },
         {
             "action": "menus.administrator-item-types.list",
@@ -2090,10 +2094,10 @@
     },
     "counts": {
         "provider": 1,
-        "schema": 443,
+        "schema": 445,
         "action": 285,
-        "binding": 467,
-        "tool": 30,
+        "binding": 469,
+        "tool": 31,
         "resource": 1,
         "prompt": 0,
         "target": 38

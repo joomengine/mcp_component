@@ -19,6 +19,7 @@ use VDM\Component\JoomEngineMcp\Administrator\Contract\PrincipalInterface;
 use VDM\Component\JoomEngineMcp\Administrator\Domain\OperationException;
 use VDM\Component\JoomEngineMcp\Administrator\Handler\ApiHandler;
 use VDM\Component\JoomEngineMcp\Administrator\Handler\ApiRequestBuilder;
+use VDM\Component\JoomEngineMcp\Administrator\Handler\LocalMediaUpload;
 use VDM\Component\JoomEngineMcp\Administrator\Job\Jobs;
 use VDM\Component\JoomEngineMcp\Administrator\Security\SchemaDocument;
 use VDM\Component\JoomEngineMcp\Administrator\Security\SchemaValidator;
@@ -229,6 +230,13 @@ final class ActionExecutor
 		[$input, $generated] = $this->generatedInput($resolved, $input, $idempotencyKey);
 
 		$input = $this->validate($resolved, $input);
+
+		// Even a preview inspects local bytes. Require consent before any file I/O.
+		if ($handler instanceof LocalMediaUpload)
+		{
+			$grant = $this->permissions->authorize('media.write', true);
+		}
+
 		$verification = $this->verificationPolicy($resolved);
 		$before = $handler instanceof PlannedHandlerInterface ? null : $this->snapshot($resolved, $input);
 		$delete = $this->articleDeletionPolicy($resolved, $input, $before);
@@ -245,7 +253,8 @@ final class ActionExecutor
 		$preview = [
 			'site' => $this->settings->get('site_alias'), 'action' => $name,
 			'transport' => $resolved['binding']['track'], 'method' => $resolved['binding']['configuration']['method'] ?? 'native',
-			'summary' => $resolved['action']['description'], 'fields' => array_keys($input['data'] ?? []),
+			'summary' => $handler instanceof LocalMediaUpload ? $resolved['binding']['definition']['description'] : $resolved['action']['description'],
+			'fields' => array_keys($input['data'] ?? []),
 			'idempotencyKey' => $idempotencyKey, 'preconditions' => $before === null ? 'handler-preflight' : 'resource-snapshot',
 		];
 
@@ -300,7 +309,7 @@ final class ActionExecutor
 			return ['dryRun' => true, 'confirmationRequired' => false, 'operation' => $preview];
 		}
 
-		$grant = $this->permissions->authorize($resolved['action']['toolset']);
+		$grant ??= $this->permissions->authorize($resolved['action']['toolset']);
 
 		return $this->executions->plan($resolved, [
 			'input' => $input, 'before' => $before,
@@ -376,6 +385,11 @@ final class ActionExecutor
 		$handler = $this->handlers->get($resolved['binding']['handler']);
 		$this->requireWorker($handler);
 		$input = $this->validate($resolved, $plan['payload']['input']);
+
+		if ($handler instanceof LocalMediaUpload)
+		{
+			$this->permissions->requireActive($plan['grant_uuid'], 'media.write');
+		}
 
 		if (ApiWriteVerification::dateFields($resolved, $input) !== []
 			&& ($plan['payload']['api_timezone'] ?? null) !== $this->userTimezone)
@@ -558,6 +572,11 @@ final class ActionExecutor
 		}
 
 		$resolved = $this->catalogue->action($name, 'cli');
+
+		if ($resolved['binding']['handler'] === 'native.media.upload')
+		{
+			throw new OperationException('CONFIRMATION_REQUIRED', 'Local media uploads require the stdio plan and apply tools.');
+		}
 
 		if ($resolved['action']['effect'] === 'read')
 		{

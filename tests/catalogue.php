@@ -459,6 +459,59 @@ $catalogue->refresh();
 $principal->deny('mcp.execute', 'com_joomengine_mcp.provider.1');
 $check($catalogue->all('action') === [], 'Provider asset denial did not propagate.');
 
+// Local media discovery follows the registered handler and the current
+// bindings. HTTP still accepts only Joomla's original inline media contract.
+$mediaStore = new MemoryStore($entities);
+$mediaCatalogue = static fn (string $track, bool $enabled): Catalogue => new Catalogue(
+	$mediaStore, new Authorizer(), new Principal('fixture:' . $track, $track), $schemas, $settings,
+	static fn (string $extension): bool => true,
+	static fn (string $entity, string $handler): bool => $handler !== 'native.media.upload' || $enabled
+);
+$remote = $mediaCatalogue('api', true);
+$disabled = $mediaCatalogue('cli', false);
+$local = $mediaCatalogue('cli', true);
+$uploadTool = 'joomla_media_file_upload_plan';
+foreach ([$remote, $disabled] as $unavailable)
+{
+	$rejects(static fn () => $unavailable->get('tool', $uploadTool), 'DEFINITION_UNAVAILABLE');
+	$check(!in_array($uploadTool, array_column($unavailable->all('tool'), 'name'), true), 'Unavailable upload helper leaked into discovery.');
+}
+$toolSchema = $local->schema($local->get('tool', $uploadTool)['input_schema_id']);
+$sourceFile = ['sourcePath' => '/approved/photo.jpg', 'destination' => 'local-images:/news/photo.jpg'];
+$upload = $sourceFile + ['operation' => 'create', 'idempotencyKey' => Json::uuid()];
+$check($schemas->input($upload, $toolSchema) === $upload, 'The local helper rejected a bounded upload request.');
+foreach ([['operation' => 'delete'], ['content' => 'YQ=='], ['transport' => 'cli'], ['override' => true],
+	['allowedRoots' => ['/']], ['destination' => 'local-images:/../photo.jpg'], ['destination' => 'local-images:/photo.JPG']] as $extra)
+{
+	$rejects(static fn () => $schemas->input(array_replace($upload, $extra), $toolSchema), 'INVALID_INPUT');
+}
+foreach (['create', 'update'] as $operation)
+{
+	$name = 'media.files.' . $operation;
+	$rejects(static fn () => $disabled->action($name), 'DEFINITION_UNAVAILABLE');
+	$rejects(static fn () => $remote->action($name, 'cli'), 'TRANSPORT_UNAVAILABLE');
+	$binding = $local->action($name)['binding'];
+	$check($binding['handler'] === 'native.media.upload' && $binding['configuration'] === ['operation' => $operation]
+		&& $binding['seed_revision'] === $seed['runtimeSource'], 'The local media binding lost its runtime identity.');
+	$localSchema = $local->schema($binding['input_schema_id']);
+	$check($schemas->input($sourceFile, $localSchema) === $sourceFile, 'The native upload contract changed.');
+	$rejects(static fn () => $schemas->input($sourceFile + ['content' => 'YQ=='], $localSchema), 'INVALID_INPUT');
+	$remoteSchema = $remote->schema($remote->action($name)['binding']['input_schema_id']);
+	$inline = $operation === 'create' ? ['data' => ['path' => $sourceFile['destination'], 'content' => 'YQ==']]
+		: ['path' => $sourceFile['destination'], 'data' => ['content' => 'YQ==']];
+	$check($schemas->input($inline, $remoteSchema) === $inline, 'Inline API upload inputs must remain unchanged.');
+	$rejects(static fn () => $schemas->input($inline + $sourceFile, $remoteSchema), 'INVALID_INPUT');
+	$inline['data']['sourcePath'] = $sourceFile['sourcePath'];
+	$rejects(static fn () => $schemas->input($inline, $remoteSchema), 'INVALID_INPUT');
+}
+$mediaStore->update('action', ['toolset' => 'content.write'], ['name' => 'media.files.create']);
+$local->refresh();
+$rejects(static fn () => $local->action('media.files.create'), 'DEFINITION_UNAVAILABLE');
+$rejects(static fn () => $local->get('tool', $uploadTool), 'DEFINITION_UNAVAILABLE');
+$mediaStore->update('binding', ['configuration' => Json::encode(['operation' => 'create'])], ['name' => 'media.files.update.cli']);
+$local->refresh();
+$rejects(static fn () => $local->action('media.files.update'), 'DEFINITION_UNAVAILABLE');
+
 $valid = $schemas->input([], '{"type":"object","properties":{"limit":{"type":"integer","default":20}},"additionalProperties":false}');
 $check($valid === ['limit' => 20], 'Schema defaults were not applied deterministically.');
 $rejects(static fn () => $schemas->input(['id' => '2'], '{"type":"object","properties":{"id":{"type":"integer"}}}'), 'INVALID_INPUT');

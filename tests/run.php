@@ -11,6 +11,7 @@ use VDM\Component\JoomEngineMcp\Administrator\Contract\PrincipalInterface;
 use VDM\Component\JoomEngineMcp\Administrator\Security\Authorizer;
 use VDM\Component\JoomEngineMcp\Administrator\Security\BindingValidator;
 use VDM\Component\JoomEngineMcp\Administrator\Service\HandlerRegistry;
+use VDM\Component\JoomEngineMcp\Administrator\Service\LocalMediaSource;
 
 
 spl_autoload_register(static function (string $class): void
@@ -102,7 +103,7 @@ $handler = new class implements HandlerInterface
 		return ['arguments' => $arguments, 'principal' => $principal->getId()];
 	}
 };
-$registry = new HandlerRegistry(['api.request' => $handler, 'console.command' => $handler]);
+$registry = new HandlerRegistry(['api.request' => $handler, 'console.command' => $handler, 'native.media.upload' => $handler]);
 $validator = new BindingValidator($registry);
 $authorizer = new Authorizer();
 $row = ['published' => 1, 'provider_published' => 1, 'access' => 7, 'provider_access' => 1, 'effect' => 'read'];
@@ -156,10 +157,13 @@ $rejects(static function () use ($validator, $binding): void
 {
 	$validator->validate(array_replace($binding, ['track' => 'cli']), 'api');
 }, 'request cannot cross into local track');
-$rejects(static function () use ($validator): void
+foreach (['console.command', 'native.media.upload'] as $localHandler)
 {
-	$validator->validate(['handler' => 'console.command', 'track' => 'api'], 'api');
-}, 'console handler cannot bind to HTTP authority');
+	$rejects(static function () use ($validator, $localHandler): void
+	{
+		$validator->validate(['handler' => $localHandler, 'track' => 'api'], 'api');
+	}, $localHandler . ' cannot bind to HTTP authority');
+}
 $rejects(static function () use ($registry): void
 {
 	$registry->get('unregistered.class');
@@ -168,6 +172,67 @@ $rejects(static function (): void
 {
 	new HandlerRegistry(['arbitrary' => new stdClass()]);
 }, 'registry rejects non-handler objects');
+
+// A trusted console still has to respect the operator's source policy.
+$base = realpath(sys_get_temp_dir()) . '/mcp-sources-' . bin2hex(random_bytes(8));
+$root = $base . '/approved';
+$other = $base . '/approved-other';
+$destination = 'local-images:/news/photo.jpg';
+$jpeg = "\xff\xd8\xff\xe0media";
+mkdir($root, 0700, true);
+mkdir($other, 0700);
+
+try
+{
+	file_put_contents($root . '/photo.jpeg', $jpeg);
+	file_put_contents($other . '/outside.jpg', $jpeg);
+	symlink($other, $root . '/folder');
+	symlink($root . '/photo.jpeg', $root . '/alias.jpg');
+	link($other . '/outside.jpg', $root . '/hard.jpg');
+	$policy = ['allowedRoots' => [$root], 'maxBytes' => strlen($jpeg), 'allowedMimeTypes' => ['image/jpeg']];
+
+	foreach ([['allowedRoots' => []], ['allowedRoots' => ['/']], ['allowedRoots' => ['relative']],
+		['allowedRoots' => [$root . '/folder']], ['allowedMimeTypes' => []], ['allowedMimeTypes' => ['text/plain']],
+		['maxBytes' => 0], ['maxBytes' => 786433], ['maxBytes' => null], ['unknown' => true]] as $i => $invalid)
+	{
+		$rejects(static fn () => new LocalMediaSource($invalid + $policy), 'reject invalid upload policy ' . $i);
+	}
+
+	$reader = new LocalMediaSource($policy);
+	$file = $reader->read($root . '/photo.jpeg', $destination);
+	$check($file['content'] === $jpeg && $file['bytes'] === strlen($jpeg) && $file['sha256'] === hash('sha256', $jpeg)
+		&& $file['mime'] === 'image/jpeg', 'local file size, format, content and digest refer to the same bytes');
+	foreach ([$other . '/outside.jpg', $root . '/../approved-other/outside.jpg', $root . '/./photo.jpeg',
+		$root . '/folder/outside.jpg', $root . '/alias.jpg', $root . '/hard.jpg', $root . '/missing.jpg',
+		'file://' . $root . '/photo.jpeg', "photo\0.jpg", 'photo.jpeg'] as $i => $source)
+	{
+		$rejects(static fn () => $reader->read($source, $destination), 'reject unsafe local source ' . $i);
+	}
+	foreach (['local-images:/../photo.jpg', 'local-images:/p%2f.jpg', 'local-images:/file.php.jpg',
+		'local-images:/photo.JPG', 'local-images:/photo.png', 'other:/photo.jpg'] as $target)
+	{
+		$rejects(static fn () => $reader->read($root . '/photo.jpeg', $target), 'reject unsafe or mismatched destination ' . $target);
+	}
+	file_put_contents($root . '/file.pdf', '%PDF-1.4');
+	$rejects(static fn () => $reader->read($root . '/file.pdf', 'local-images:/file.pdf'), 'reject disallowed MIME type');
+	foreach (['', 'invalid', $jpeg . 'x'] as $i => $bytes)
+	{
+		file_put_contents($root . '/photo.jpeg', $bytes);
+		$rejects(static fn () => $reader->read($root . '/photo.jpeg', $destination), 'reject empty, forged or oversized file ' . $i);
+	}
+}
+finally
+{
+	foreach ([$root, $other] as $folder)
+	{
+		foreach (glob($folder . '/*') as $entry)
+		{
+			unlink($entry);
+		}
+		rmdir($folder);
+	}
+	rmdir($base);
+}
 
 echo json_encode(['passed' => $passed, 'failed' => $failed, 'liveJoomla' => 'not run'], JSON_PRETTY_PRINT) . PHP_EOL;
 exit($failed === 0 ? 0 : 1);

@@ -392,6 +392,21 @@ final class Catalogue
 			return false;
 		}
 
+		// This helper advertises both operations. Never steer a local path into
+		// an alternative handler if either installed binding becomes unavailable.
+		if ($row['entity'] === 'tool' && $row['handler'] === 'media.upload.plan')
+		{
+			foreach (['media.files.create', 'media.files.update'] as $name)
+			{
+				$bindings = $this->hasAction($name) ? $this->bindings($this->names['action'][$name]) : [];
+
+				if (count($bindings) !== 1 || $bindings[0]['handler'] !== 'native.media.upload')
+				{
+					return false;
+				}
+			}
+		}
+
 		$fixed = $row['entity'] === 'tool' ? ($row['configuration']['action'] ?? null) : null;
 
 		return !is_string($fixed) || $this->hasAction($fixed);
@@ -466,6 +481,22 @@ final class Catalogue
 		if (isset($row['handler']) && !(($this->handlerAvailable)($row['entity'], $row['handler'])))
 		{
 			return false;
+		}
+
+		// An edited database row cannot attach local file access to a read
+		// action, a different grant scope or a remote transport.
+		if (($row['handler'] ?? null) === 'native.media.upload')
+		{
+			$action = $this->records['action'][$row['action_id'] ?? 0] ?? null;
+			$operation = $row['configuration']['operation'] ?? null;
+
+			if (!$this->principal->isLocal() || ($row['track'] ?? null) !== 'cli'
+				|| !in_array($operation, ['create', 'update'], true) || $row['configuration'] !== ['operation' => $operation]
+				|| ($action['name'] ?? null) !== 'media.files.' . $operation || $row['name'] !== $action['name'] . '.cli'
+				|| $action['effect'] !== 'write' || $action['toolset'] !== 'media.write')
+			{
+				return false;
+			}
 		}
 
 		if (isset($row['configuration']['tracks']) && !in_array($this->principal->getTrack(), $row['configuration']['tracks'], true))
