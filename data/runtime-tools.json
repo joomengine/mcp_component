@@ -380,6 +380,60 @@
       "execution": {
         "taskSupport": "forbidden"
       }
+    },
+    {
+      "name": "joomla_media_file_upload_plan",
+      "title": "Plan a local Joomla media upload",
+      "description": "Plan a file creation or replacement from an approved directory on the Joomla console host. Requires media.write and confirmation with joomla_write_apply.",
+      "handler": "media.upload.plan",
+      "configuration": {
+        "tracks": ["cli"]
+      },
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "site": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 190
+          },
+          "operation": {
+            "type": "string",
+            "enum": ["create", "update"]
+          },
+          "sourcePath": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4096,
+            "description": "Absolute file path within an operator-approved upload directory."
+          },
+          "destination": {
+            "type": "string",
+            "pattern": "^local-images:/(?:[A-Za-z0-9][A-Za-z0-9_-]*/)*[A-Za-z0-9][A-Za-z0-9_-]*\\.[a-z]+$",
+            "maxLength": 1024,
+            "description": "Joomla media file path with a lowercase extension, for example local-images:/news/photo.jpg."
+          },
+          "idempotencyKey": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[1-8][0-9a-fA-F]{3}-[89abAB][0-9a-fA-F]{3}-[0-9a-fA-F]{12}$"
+          }
+        },
+        "required": ["operation", "sourcePath", "destination", "idempotencyKey"],
+        "additionalProperties": false
+      },
+      "outputSchema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "annotations": {
+        "readOnlyHint": false,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "execution": {
+        "taskSupport": "forbidden"
+      }
     }
   ],
   "bindingInputSchemaOverrides": [

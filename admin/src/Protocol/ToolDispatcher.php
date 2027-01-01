@@ -75,7 +75,7 @@ final class ToolDispatcher
 	public static function keys(): array
 	{
 		return ['site.list', 'catalog.capabilities', 'catalog.search', 'catalog.describe', 'action.read', 'action.plan',
-			'action.apply', 'action.safe_configuration', 'permission.request', 'permission.approve', 'permission.list',
+			'media.upload.plan', 'action.apply', 'action.safe_configuration', 'permission.request', 'permission.approve', 'permission.list',
 			'permission.revoke', 'console.list', 'console.help', 'console.targets', 'console.capabilities', 'console.inventory',
 			'job.list', 'job.status', 'job.cancel', 'job.redispatch', 'job.artifacts', 'job.artifact.read'];
 	}
@@ -107,6 +107,7 @@ final class ToolDispatcher
 			'action.read' => isset($config['action']) ? $this->actions->fixedRead($tool, $input)
 				: $this->actions->read($input['action'], $this->actionInput($input['input'] ?? []), $config['transport'] ?? $input['transport'] ?? 'auto'),
 			'action.plan' => $this->plan($tool, $input),
+			'media.upload.plan' => $this->mediaUploadPlan($input),
 			'action.apply' => $this->actions->apply($input['confirmationToken']),
 			'action.safe_configuration' => $this->safeConfiguration(),
 			'permission.request' => $this->permissions->request($input),
@@ -258,10 +259,11 @@ final class ToolDispatcher
 	{
 		$row = $resolved['action'];
 		$binding = $resolved['binding'];
-		$data = $row['definition'];
+		$data = $binding['handler'] === 'native.media.upload' ? $binding['definition'] : $row['definition'];
 		$data['id'] = $row['name'];
 		$data['title'] = $row['title'];
-		$data['description'] = $row['description'];
+		$data['description'] = $binding['handler'] === 'native.media.upload'
+			? ($binding['definition']['description'] ?? $row['description']) : $row['description'];
 		$data['domain'] = $row['domain'];
 		$data['toolset'] = $row['toolset'];
 		$data['risk'] = $row['risk'];
@@ -270,6 +272,25 @@ final class ToolDispatcher
 		$data['availableTransports'] = [$binding['track']];
 
 		return $data;
+	}
+
+	/**
+	 * Map the local helper to one of the two guarded CLI media actions.
+	 *
+	 * @param array<string,mixed> $input Validated tool arguments.
+	 * @return array<string,mixed> Principal-bound media plan.
+	 */
+	private function mediaUploadPlan(array $input): array
+	{
+		$action = match ($input['operation'] ?? null)
+		{
+			'create' => 'media.files.create',
+			'update' => 'media.files.update',
+			default => throw new OperationException('INVALID_INPUT', 'Choose a media create or update operation.'),
+		};
+
+		return $this->actions->plan($action, ['sourcePath' => $input['sourcePath'], 'destination' => $input['destination']],
+			$input['idempotencyKey'], false, 'cli');
 	}
 
 	/** @param array<string,mixed> $tool Fixed or generic planning primitive. @param array<string,mixed> $input Tool arguments. @return array<string,mixed> Bound plan. @since 0.1.0 */

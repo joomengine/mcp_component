@@ -2,8 +2,13 @@
 
 ## [[[NEXT_VERSION]]]
 
+### Addition
+
+- Create or replace local media files from approved staging directories in direct console stdio. Require an explicit media.write grant, bind the approved bytes to the plan and verify the stored file through Joomla Media.
+
 ### Fix
 
+- Expose the component's Access Web Services permission for restricted API accounts on Joomla 6.2.1 and later. Existing permissions remain unchanged.
 - Create JCB language translations with a required source on supported native API installations. Check API access and the item read route before writing. Verify the source and ordered GUID selections independently and keep the source immutable on edits.
 - Verify native article and category media read-back against the configured site root, accepting relative-to-absolute URL representation while retaining exact comparisons for other values.
 - Accept module publication schedules and article creation date/author fields, preserve customized catalogue definitions during upgrades, and verify native date storage using the authenticated API user's timezone when the installation identity is established.

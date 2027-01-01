@@ -67,7 +67,7 @@ Use a Joomla account whose permissions match the work you intend to expose.
 1. In **Users**, create or select the account and its user group. The account must be active and unblocked.
 2. In **User - Joomla API Token**, set **Allowed User Groups** to include that account's group. Joomla defaults this setting to Super Users; a dedicated group can be configured instead.
 3. In **System → Global Configuration → Permissions**, allow that group **Web Services Login** (`core.login.api`).
-4. In **JoomEngine MCP → Options → Permissions**, allow **Access the MCP endpoint** (`mcp.access`) and **Discover and execute definitions** (`mcp.execute`).
+4. In **JoomEngine MCP → Options → Permissions**, allow **Access the MCP endpoint** (`mcp.access`) and **Discover and execute definitions** (`mcp.execute`). From Joomla 6.2.1, also allow **Access Web Services** (`core.api`) on JoomEngine MCP and on each component whose API the account needs. For example, an article reader needs this permission on Articles. Keep these grants scoped to the relevant components.
 5. Grant the native Joomla permissions for the intended resource. For example, article access still follows `com_content` permissions. Also check the provider/definition **Viewing access level** and asset permissions.
 6. Log in as that account and edit its own profile. If no token exists yet, save the profile and reopen it to generate one. Open **Joomla API Token**, set **Active** to **Yes** and save, then copy your own **Token**.
 
@@ -184,6 +184,67 @@ JSON
 
 For a local MCP stdio host, use `php cli/joomla.php joomla:mcp:serve`. That process waits for MCP messages on stdin. This is direct trusted server access; the external client's remote stdio bridge retains the API user's permissions and does not acquire local console authority.
 
+## Upload a local media file
+
+Run the direct Joomla console with an explicit staging policy. Supply this
+environment variable only to the local stdio process. The PHP component
+uses the same tool input as the [Node stdio server](https://github.com/joomengine/joomla-mcp/pull/94).
+Here the source file must exist on the Joomla console host. HTTP and the
+external client's remote stdio bridge continue to use inline media content.
+
+```bash
+JOOMLA_MCP_LOCAL_MEDIA_UPLOADS='{"allowedRoots":["/srv/editorial"],"maxBytes":750000,"allowedMimeTypes":["image/jpeg","image/png","application/pdf"]}' \
+  php cli/joomla.php joomla:mcp:serve
+```
+
+Use a dedicated staging directory writable only by the operator. Anyone with
+an active `media.write` grant on this connection can nominate a supported
+file in that directory. Keep secrets, backups, unreviewed uploads and the
+Joomla installation outside it. Use canonical absolute paths without links,
+`..` or a trailing slash. A source must be a regular, nonempty file with a
+single hard link.
+
+The policy accepts 1–32 roots. `maxBytes` defaults to 786,432 and can only
+be reduced. The default MIME list covers JPEG (`.jpg` or `.jpeg`), PNG, GIF,
+WebP and PDF. The file signature and both extensions must agree. A signature
+check identifies a format and cannot certify that a file is safe. Joomla's
+own media restrictions still apply.
+
+Request `media.write` with `joomla_permission_request`. Show the complete
+request to the operator and use `joomla_permission_approve` only after the
+operator supplies the exact acknowledgement. Call
+`joomla_media_file_upload_plan` with a fresh UUID for each intended write.
+
+```json
+{
+  "operation": "create",
+  "sourcePath": "/srv/editorial/photo.jpg",
+  "destination": "local-images:/news/photo.jpg",
+  "idempotencyKey": "4e25e4fc-1a0b-4857-a37b-c899d3f1e03c"
+}
+```
+
+Use an existing folder under `local-images:/`. Start each folder and file
+name with a letter or digit and use ASCII letters, digits, underscores and
+hyphens, followed by one lowercase file extension. `create` disallows
+overwriting. Use `update` to replace a file in place. Review the destination,
+MIME type, byte count and SHA-256 digest before passing the returned
+`confirmationToken` to `joomla_write_apply`. A changed source requires a
+new plan. Inspect the destination after an uncertain result before retrying.
+
+The direct console requires explicit consent for this tool even under
+local server authority. The encrypted plan holds the private source path.
+The public preview shows `operation.details`. Apply checks the approved
+source and destination again, then uses the native Media model and
+compares the stored file's size and digest through the local adapter.
+A replay returns the recorded receipt. An existing update target must
+be an unlinked regular file no larger than 1 MiB for bounded read-back.
+
+This requires the console plugin, Media component, local filesystem plugin,
+the standard `images` directory and both installed media bindings. Omit
+`JOOMLA_MCP_LOCAL_MEDIA_UPLOADS` and restart the process to disable local
+uploads. The legacy dispatch command cannot perform them.
+
 ## Troubleshooting
 
 | Symptom | Check |
@@ -191,7 +252,7 @@ For a local MCP stdio host, use `php cli/joomla.php joomla:mcp:serve`. That proc
 | Installation rejected | Joomla/PHP versions, required PHP extensions and that the ZIP is the package tag download |
 | HTTP 404 at the MCP endpoint | Package/component installed, **Web Services - JoomEngine MCP** enabled, correct subdirectory and proxy routing |
 | HTTP 401 / token rejected | Both Joomla token plugins enabled, allowed user group, active account and token, `core.login.api`, and token headers forwarded |
-| HTTP 403 / denied or missing capability | Canonical host, explicit browser Origin, `mcp.access`/`mcp.execute`, viewing levels, row/provider assets, target-resource ACL and required extension plugins |
+| HTTP 403 / denied or missing capability | Canonical host, explicit browser Origin, `core.api` on MCP and target components from Joomla 6.2.1, `mcp.access`/`mcp.execute`, viewing levels, row/provider assets, target-resource ACL and required extension plugins |
 | Endpoint not configured / HTTP 503 | Save **Canonical Joomla API URL**, ending in `/api/index.php` |
 | AI host cannot connect | Supported transport/authentication, client logs and [host connection requirements](CLIENT-CONNECTIONS.md) |
 | JCB actions absent | JCB and its registration plugins enabled; refresh definitions after installation/update |

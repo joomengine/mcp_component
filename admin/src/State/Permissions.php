@@ -197,12 +197,13 @@ final class Permissions
 	 * Select the narrowest usable grant for a toolset, without consuming it.
 	 *
 	 * @param string $toolset Required current action scope.
-	 * @return string Grant UUID; trusted local console needs no Joomla grant.
+	 * @param bool $explicit Require consent even under the trusted local console.
+	 * @return string Grant UUID or the trusted-local exemption.
 	 * @since 0.1.0
 	 */
-	public function authorize(string $toolset): string
+	public function authorize(string $toolset, bool $explicit = false): string
 	{
-		if ($this->principal->isLocal())
+		if ($this->principal->isLocal() && !$explicit)
 		{
 			return '';
 		}
@@ -244,6 +245,25 @@ final class Permissions
 			return;
 		}
 
+		$row = $this->activeGrant($id, $toolset);
+		$remaining = (int) $row['remaining_uses'];
+		$values = ['version' => (int) $row['version'] + 1, 'remaining_uses' => $remaining > 0 ? $remaining - 1 : $remaining];
+
+		if ($this->store->update('grant', $values, ['id' => (int) $row['id'], 'version' => (int) $row['version'], 'revoked' => 0, 'remaining_uses' => $remaining]) !== 1)
+		{
+			throw new OperationException('GRANT_CHANGED', 'The grant changed concurrently and was not consumed.');
+		}
+	}
+
+	/** Recheck a bound grant before preflight I/O without consuming it until claim. */
+	public function requireActive(string $id, string $toolset): void
+	{
+		$this->activeGrant($id, $toolset);
+	}
+
+	/** @return array Current principal-owned grant, including its optimistic lock version. */
+	private function activeGrant(string $id, string $toolset): array
+	{
 		$this->requireScope([$toolset]);
 		$row = $this->store->one('grant', ['uuid' => Json::requireUuid($id), 'principal_key' => $this->principalKey]);
 		$scope = $row === null ? [] : Json::decode($row['scope_json']);
@@ -253,13 +273,7 @@ final class Permissions
 			throw new OperationException('GRANT_UNAVAILABLE', 'The planned grant is expired, revoked, consumed or outside the current action scope.');
 		}
 
-		$remaining = (int) $row['remaining_uses'];
-		$values = ['version' => (int) $row['version'] + 1, 'remaining_uses' => $remaining > 0 ? $remaining - 1 : $remaining];
-
-		if ($this->store->update('grant', $values, ['id' => (int) $row['id'], 'version' => (int) $row['version'], 'revoked' => 0, 'remaining_uses' => $remaining]) !== 1)
-		{
-			throw new OperationException('GRANT_CHANGED', 'The grant changed concurrently and was not consumed.');
-		}
+		return $row;
 	}
 
 	/**

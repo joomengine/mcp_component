@@ -1,5 +1,36 @@
 # Implementation status — 2 October 2026
 
+## Local media uploads — 1 January 2027
+
+For [joomla-mcp#87](https://github.com/joomengine/joomla-mcp/issues/87), the direct
+Joomla console exposes `joomla_media_file_upload_plan` only when the operator
+configures `JOOMLA_MCP_LOCAL_MEDIA_UPLOADS` and both local media bindings are
+available. The tool maps `create` and `update` to the existing
+`media.files.create` and `media.files.update` actions. Each requires an explicit
+`media.write` grant. The plan binds the source digest, size and destination
+without placing file bytes in the tool arguments. Apply uses the native
+`com_media` model and checks the stored bytes through the local adapter.
+
+The PHP source path refers to the Joomla console host. HTTP and the external
+stdio bridge retain their existing inline upload contract. The local bindings
+support `local-images:/` in an existing directory and cannot rename a file.
+Catalogue tests cover disabled and remote connections, changed binding
+definitions and inline compatibility. Installed acceptance depends on the
+site's filesystem plugin, Media Manager policy and directory permissions.
+
+The disposable Joomla 6.1.3 upgrade test on PHP 8.4.27 with PostgreSQL 17.12
+passed 27 installed stdio checks including 300,439-byte images, PDF creation,
+same-size source and destination changes, single-use and revoked grants,
+read-back, replay and cleanup. See [operator setup](GETTING-STARTED.md#upload-a-local-media-file)
+and [TypeScript PR #94](https://github.com/joomengine/joomla-mcp/pull/94).
+
+On Joomla 6.2.2 the same 27 media checks passed. The installed HTTP test
+also reproduced a restricted user's 403 from Joomla's component-level
+`core.api` check, introduced in 6.2.1. Component Options now exposes
+**Access Web Services** without assigning any permissions. All 58 HTTP ACL
+checks passed with grants scoped to the tested components, including
+denial when the MCP component permission is missing.
+
 ## Translation creation — issue #46
 
 With [native JCB PR #82](https://github.com/extension-builder/joomla/pull/82)

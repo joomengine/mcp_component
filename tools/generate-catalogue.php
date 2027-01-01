@@ -683,6 +683,33 @@ foreach ($runtime['tools'] as $tool)
 	];
 }
 
+// Append the local bindings after all existing rows so installations retain
+// their original numeric IDs. The API schemas and bindings stay independent.
+$mediaTool = array_column($runtime['tools'], null, 'name')['joomla_media_file_upload_plan'];
+$fields = $mediaTool['inputSchema']->properties;
+$mediaInput = $addSchema([
+	'type' => 'object', 'properties' => ['sourcePath' => $fields->sourcePath, 'destination' => $fields->destination],
+	'required' => ['sourcePath', 'destination'], 'additionalProperties' => false,
+]);
+foreach (['create', 'update'] as $operation)
+{
+	$name = 'media.files.' . $operation;
+	$id = $actionIds[$name];
+	$rows['binding'][] = [
+		'id' => count($rows['binding']) + 1, 'provider_id' => 1, 'action_id' => $id,
+		'name' => $name . '.cli', 'title' => $name . ' (local upload)', 'track' => 'cli', 'handler' => 'native.media.upload',
+		'input_schema_id' => $mediaInput, 'output_schema_id' => $genericOutput,
+		'configuration' => $json(['operation' => $operation]),
+		'definition' => $json([
+			'required_extensions' => ['com_media', 'filesystem/local'], 'operation' => $operation,
+			'description' => $operation === 'create' ? 'Create a new media file from an approved local source.'
+				: 'Replace an existing media file from an approved local source without renaming it.',
+		]),
+		'seed_revision' => $runtimeRevision,
+	];
+	$parity[$id - 1]['runtimeNative'] = 'native.media.upload';
+}
+
 foreach (array_keys($rows['schema']) as $index)
 {
 	if ($index >= $sourceSchemaCount)
