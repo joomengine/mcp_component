@@ -109,11 +109,20 @@ try
 	$allow = array_fill_keys(array_values($ids), true);
 	$rules('root.1', ['core.login.api' => $allow]);
 	$rules('com_joomengine_mcp', ['mcp.access' => $allow, 'mcp.execute' => $allow, 'mcp.write' => $allow, 'mcp.approve' => $allow]);
-	$rules('com_content', ['core.manage' => $allow, 'core.create' => array_fill_keys(array_values($ids), false)]);
+	$rules('com_content', ['core.api' => $allow, 'core.manage' => $allow, 'core.create' => array_fill_keys(array_values($ids), false)]);
 	$params = new Registry($originalTokenParams);
 	$params->set('allowedUserGroups', array_values(array_unique(array_merge((array) $params->get('allowedUserGroups', [8]), array_values($ids)))));
 	$plugin->params = (string) $params;
 	$check($plugin->store(), 'Native token plugin explicitly allows both fixture groups');
+	// Joomla 6.2.1 added a per-component ACL check before controller dispatch.
+	if (version_compare(JVERSION, '6.2.1', '>='))
+	{
+		$rules('com_joomengine_mcp', ['core.api' => [$ids['a'] => false]]);
+		$probe = new HttpFixture($base, $tokens['a']);
+		$check($probe->exchange('{"jsonrpc":"2.0","id":1,"method":"ping"}')['status'] === 403,
+			'Joomla denies MCP dispatch without component Web Services access despite API login');
+	}
+	$rules('com_joomengine_mcp', ['core.api' => $allow]);
 	foreach ($users as $label => $user)
 	{
 		$clients[$label] = new HttpFixture($base, $tokens[$label]);
@@ -217,7 +226,7 @@ try
 	$check($categoryModel->save(['title' => 'MCP banner ACL ' . $suffix, 'alias' => 'mcp-banner-acl-' . $suffix,
 		'extension' => 'com_banners', 'parent_id' => 1, 'published' => 1, 'access' => 1, 'language' => '*']), 'Create disposable native banner category');
 	$bannerCategory = (int) $categoryModel->getState('category.id');
-	$rules('com_banners', ['core.manage' => [(string) $ids['a'] => true], 'core.create' => [(string) $ids['a'] => true]]);
+	$rules('com_banners', ['core.api' => [$ids['a'] => true], 'core.manage' => [(string) $ids['a'] => true], 'core.create' => [(string) $ids['a'] => true]]);
 	$bannerTitle = 'MCP restricted banner ' . $suffix;
 	$created[] = ['com_banners', 'Banner', 'banners', 'name', $bannerTitle];
 	// Native MySQL/PostgreSQL banner schemas require description, custom code

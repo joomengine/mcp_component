@@ -33,7 +33,12 @@ for attempt in $(seq 1 180); do
     tail -80 "$out/startup.log" >&2
     exit 1
   fi
-  if grep -qF 'Joomla CLI command succeeded: extension:install --path /usr/src/joomengine/jcb.zip' "$out/startup.log"; then
+  # The image redacts CLI arguments. Apache starts after the bootstrap commands
+  # finish, so wait for its listener and verify JCB in Joomla's own registry.
+  if compose exec -T joomla php -r 'exit(@fsockopen("127.0.0.1", 80, $errno, $error, 1) ? 0 : 1);' \
+    && compose exec -T joomla php /var/www/html/cli/joomla.php extension:list --type=component \
+       --no-interaction --no-ansi > "$out/components.log" 2>&1 \
+    && grep -Eiq '^[[:space:]]*com_componentbuilder[[:space:]].*component[[:space:]]+Yes[[:space:]]*$' "$out/components.log"; then
     ready=1
     break
   fi
@@ -41,6 +46,7 @@ for attempt in $(seq 1 180); do
 done
 if [[ "$ready" != 1 ]]; then
   tail -80 "$out/startup.log" >&2
+  if [[ -f "$out/components.log" ]]; then tail -50 "$out/components.log" >&2; fi
   echo 'The golden image did not finish its native Joomla/JCB installation.' >&2
   exit 1
 fi
@@ -153,6 +159,19 @@ fixture /tmp/mcp-component/tests/golden-image/language-translations.php > "$out/
 compose exec -T joomla php /var/www/html/cli/joomla.php joomla:mcp:jcb-sync \
   --no-interaction --no-ansi > "$out/full-api-sync-rerun.json" 2> "$out/full-api-sync-rerun-errors.log"
 fixture /tmp/mcp-component/tests/golden-image/full-api-catalogue.php verify-rerun > "$out/full-api-rerun-verify.log" 2>&1
+
+# Exercise the published legacy contract first, then update the component via
+# Joomla and refresh the same catalogue. Keep the native route plugin in place.
+git -C build/jcb-translation-source archive --format=zip --output="$root/build/jcb-translation.zip" HEAD \
+  -- . ':!.github' ':!libraries/vendor_jcb/tests'
+compose cp build/jcb-translation.zip joomla:/tmp/jcb-translation.zip
+compose exec -T joomla php /var/www/html/cli/joomla.php extension:install \
+  --path=/tmp/jcb-translation.zip --no-interaction --no-ansi > "$out/install-jcb-translation.log" 2>&1
+compose exec -T joomla php /var/www/html/cli/joomla.php joomla:mcp:jcb-sync \
+  --no-interaction --no-ansi > "$out/translation-sync.json" 2> "$out/translation-sync-errors.log"
+fixture /tmp/mcp-component/tests/golden-image/translation-create-acl.php 2>&1 | tee "$out/translation-create-acl.log"
+fixture /tmp/mcp-component/tests/golden-image/translation-create.php 2>&1 | tee "$out/translation-create.log"
+
 fixture /tmp/mcp-component/tests/integration/lifecycle.php prepare > "$out/upgrade-prepare.log" 2>&1
 compose exec -T joomla php /var/www/html/cli/joomla.php extension:install --path=/tmp/mcp-component.zip --no-interaction --no-ansi > "$out/upgrade-mcp.log" 2>&1
 compose exec -T joomla php /var/www/html/cli/joomla.php extension:install --path=/tmp/mcp-webservices-plugin.zip --no-interaction --no-ansi > "$out/upgrade-webservices-plugin.log" 2>&1
