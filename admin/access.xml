@@ -3,6 +3,7 @@
     <action name="core.admin" title="JACTION_ADMIN" />
     <action name="core.options" title="JACTION_OPTIONS" />
     <action name="core.manage" title="JACTION_MANAGE" />
+    <action name="core.api" title="COM_JOOMENGINE_MCP_ACCESS_WEB_SERVICES" />
     <action name="mcp.access" title="COM_JOOMENGINE_MCP_MCP_ACCESS" />
     <action name="mcp.approve" title="COM_JOOMENGINE_MCP_MCP_APPROVE" />
     <action name="mcp.audit" title="COM_JOOMENGINE_MCP_MCP_AUDIT" />

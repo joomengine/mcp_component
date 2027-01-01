@@ -67,7 +67,7 @@ Use a Joomla account whose permissions match the work you intend to expose.
 1. In **Users**, create or select the account and its user group. The account must be active and unblocked.
 2. In **User - Joomla API Token**, set **Allowed User Groups** to include that account's group. Joomla defaults this setting to Super Users; a dedicated group can be configured instead.
 3. In **System → Global Configuration → Permissions**, allow that group **Web Services Login** (`core.login.api`).
-4. In **JoomEngine MCP → Options → Permissions**, allow **Access the MCP endpoint** (`mcp.access`) and **Discover and execute definitions** (`mcp.execute`).
+4. In **JoomEngine MCP → Options → Permissions**, allow **Access the MCP endpoint** (`mcp.access`) and **Discover and execute definitions** (`mcp.execute`). From Joomla 6.2.1, also allow **Access Web Services** (`core.api`) on JoomEngine MCP and on each component whose API the account needs. For example, an article reader needs this permission on Articles. Keep these grants scoped to the relevant components.
 5. Grant the native Joomla permissions for the intended resource. For example, article access still follows `com_content` permissions. Also check the provider/definition **Viewing access level** and asset permissions.
 6. Log in as that account and edit its own profile. If no token exists yet, save the profile and reopen it to generate one. Open **Joomla API Token**, set **Active** to **Yes** and save, then copy your own **Token**.
 
@@ -252,7 +252,7 @@ uploads. The legacy dispatch command cannot perform them.
 | Installation rejected | Joomla/PHP versions, required PHP extensions and that the ZIP is the package tag download |
 | HTTP 404 at the MCP endpoint | Package/component installed, **Web Services - JoomEngine MCP** enabled, correct subdirectory and proxy routing |
 | HTTP 401 / token rejected | Both Joomla token plugins enabled, allowed user group, active account and token, `core.login.api`, and token headers forwarded |
-| HTTP 403 / denied or missing capability | Canonical host, explicit browser Origin, `mcp.access`/`mcp.execute`, viewing levels, row/provider assets, target-resource ACL and required extension plugins |
+| HTTP 403 / denied or missing capability | Canonical host, explicit browser Origin, `core.api` on MCP and target components from Joomla 6.2.1, `mcp.access`/`mcp.execute`, viewing levels, row/provider assets, target-resource ACL and required extension plugins |
 | Endpoint not configured / HTTP 503 | Save **Canonical Joomla API URL**, ending in `/api/index.php` |
 | AI host cannot connect | Supported transport/authentication, client logs and [host connection requirements](CLIENT-CONNECTIONS.md) |
 | JCB actions absent | JCB and its registration plugins enabled; refresh definitions after installation/update |

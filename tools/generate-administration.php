@@ -83,7 +83,7 @@ $language = [
 	'COM_JOOMENGINE_MCP_REQUEST_TTL' => 'Permission request lifetime (seconds)',
 	'COM_JOOMENGINE_MCP_SESSION_TTL' => 'Protocol session lifetime (seconds)',
 	'COM_JOOMENGINE_MCP_PHP_CLI_BINARY' => 'PHP CLI executable',
-	'COM_JOOMENGINE_MCP_PHP_CLI_BINARY_DESC' => 'Optional absolute path to the server PHP CLI executable. Background operations require pcntl and POSIX support in this PHP runtime.',
+	'COM_JOOMENGINE_MCP_PHP_CLI_BINARY_DESC' => 'Optional absolute path to the server PHP CLI executable. Leave empty when JCB background jobs are not used, including on shared hosting that blocks process execution. An empty value uses the server\'s default CLI path when a job is requested; it does not enable blocked process functions. Background operations require pcntl and POSIX support in this PHP runtime.',
 	'COM_JOOMENGINE_MCP_JOB_TIMEOUT' => 'Maximum job duration (seconds)',
 	'COM_JOOMENGINE_MCP_JOB_TIMEOUT_DESC' => 'Stop a native worker after this bound. A stopped operation may have partial effects and requires inspection before another write.',
 	'COM_JOOMENGINE_MCP_ARTIFACT_DIRECTORY' => 'Private artifact directory',
@@ -97,9 +97,9 @@ $language = [
 	'COM_JOOMENGINE_MCP_CANCEL_JOB' => 'Request cancellation',
 	'COM_JOOMENGINE_MCP_JOB_CANCELLATION_DESC' => 'Queued cancellation prevents the operation from starting. Running cancellation asks its worker to stop; it does not roll back changes. Review uncertain or partial effects in Executions.',
 	'COM_JOOMENGINE_MCP_JOB_CANCELLATION_REQUESTED' => 'The job cancellation request was recorded.',
-	'COM_JOOMENGINE_MCP_SYNCHRONIZE_JCB' => 'Refresh JCB definitions',
-	'COM_JOOMENGINE_MCP_SYNCHRONIZE_JCB_DESC' => 'Inspect the installed JCB routes and commands and update owned catalogue definitions while preserving administrator customizations.',
-	'COM_JOOMENGINE_MCP_JCB_SYNCHRONIZED' => 'The installed JCB catalogue definitions were refreshed.',
+	'COM_JOOMENGINE_MCP_SYNCHRONIZE_JCB' => 'Refresh component API and JCB definitions',
+	'COM_JOOMENGINE_MCP_SYNCHRONIZE_JCB_DESC' => 'Inspect registered APIs of installed components and JCB commands, then update owned catalogue definitions while preserving administrator customizations. Native administration permission is required for each selected component.',
+	'COM_JOOMENGINE_MCP_JCB_SYNCHRONIZED' => 'The installed component API and JCB command definitions were refreshed.',
 	'COM_JOOMENGINE_MCP_EXECUTION_REFERENCE' => 'Execution:',
 	'COM_JOOMENGINE_MCP_JOB_REFERENCE' => 'Job:',
 	'COM_JOOMENGINE_MCP_BYTES' => 'bytes',
@@ -111,6 +111,7 @@ $language = [
 	'COM_JOOMENGINE_MCP_RECONCILE_ACK' => 'I inspected the persisted effects and authorize releasing this execution lock.',
 	'COM_JOOMENGINE_MCP_RECONCILED' => 'The execution assessment was recorded without replaying the operation.',
 	'COM_JOOMENGINE_MCP_REVOKED' => 'The grant was revoked.',
+	'COM_JOOMENGINE_MCP_ACCESS_WEB_SERVICES' => 'Access Web Services',
 	'COM_JOOMENGINE_MCP_MCP_ACCESS' => 'Access the MCP endpoint',
 	'COM_JOOMENGINE_MCP_MCP_APPROVE' => 'Approve requested MCP write grants',
 	'COM_JOOMENGINE_MCP_MCP_EXECUTE' => 'Discover and execute definitions',
@@ -225,12 +226,12 @@ foreach (Structure::definitions() as $entity => $fields)
 	{
 		$filter .= "<option value=\"a.$field ASC\">$label</option><option value=\"a.$field DESC\">$label (descending)</option>";
 	}
-	$filter .= '</field><field name="limit" type="limitbox" label="JGLOBAL_LIST_LIMIT" default="20" showall="false" limits="5,10,15,20,25,30,50,100,200,500" onchange="this.form.submit();" /></fields></form>';
+	$filter .= '</field><field name="limit" type="limitbox" showall="false" limits="5,10,15,20,25,30,50,100,200,500" label="JGLOBAL_LIST_LIMIT" default="20" onchange="this.form.submit();" /></fields></form>';
 	$emit("admin/forms/filter_$plural.xml", $filter);
 }
 $accessActions = ['core.create' => 'JACTION_CREATE', 'core.edit' => 'JACTION_EDIT', 'core.edit.state' => 'JACTION_EDITSTATE', 'core.delete' => 'JACTION_DELETE', 'mcp.execute' => 'COM_JOOMENGINE_MCP_MCP_EXECUTE', 'mcp.write' => 'COM_JOOMENGINE_MCP_MCP_WRITE'];
 $access = '<?xml version="1.0" encoding="utf-8"?><access component="com_joomengine_mcp">' . "\n  <section name=\"component\">\n";
-foreach (['core.admin' => 'JACTION_ADMIN', 'core.options' => 'JACTION_OPTIONS', 'core.manage' => 'JACTION_MANAGE', 'mcp.access' => 'COM_JOOMENGINE_MCP_MCP_ACCESS', 'mcp.approve' => 'COM_JOOMENGINE_MCP_MCP_APPROVE', 'mcp.audit' => 'COM_JOOMENGINE_MCP_MCP_AUDIT', 'mcp.grants' => 'COM_JOOMENGINE_MCP_MCP_GRANTS', 'mcp.reconcile' => 'COM_JOOMENGINE_MCP_MCP_RECONCILE'] + $accessActions as $action => $label)
+foreach (['core.admin' => 'JACTION_ADMIN', 'core.options' => 'JACTION_OPTIONS', 'core.manage' => 'JACTION_MANAGE', 'core.api' => 'COM_JOOMENGINE_MCP_ACCESS_WEB_SERVICES', 'mcp.access' => 'COM_JOOMENGINE_MCP_MCP_ACCESS', 'mcp.approve' => 'COM_JOOMENGINE_MCP_MCP_APPROVE', 'mcp.audit' => 'COM_JOOMENGINE_MCP_MCP_AUDIT', 'mcp.grants' => 'COM_JOOMENGINE_MCP_MCP_GRANTS', 'mcp.reconcile' => 'COM_JOOMENGINE_MCP_MCP_RECONCILE'] + $accessActions as $action => $label)
 {
 	$access .= "    <action name=\"$action\" title=\"$label\" />\n";
 }

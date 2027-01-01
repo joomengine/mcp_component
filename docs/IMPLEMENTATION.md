@@ -24,6 +24,13 @@ same-size source and destination changes, single-use and revoked grants,
 read-back, replay and cleanup. See [operator setup](GETTING-STARTED.md#upload-a-local-media-file)
 and [TypeScript PR #94](https://github.com/joomengine/joomla-mcp/pull/94).
 
+On Joomla 6.2.2 the same 27 media checks passed. The installed HTTP test
+also reproduced a restricted user's 403 from Joomla's component-level
+`core.api` check, introduced in 6.2.1. Component Options now exposes
+**Access Web Services** without assigning any permissions. All 58 HTTP ACL
+checks passed with grants scoped to the tested components, including
+denial when the MCP component permission is missing.
+
 ## Open-issue stabilization — 9 November 2026
 
 Native article image and category media comparisons now remove only the exact
