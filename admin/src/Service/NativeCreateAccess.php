@@ -9,12 +9,13 @@
 namespace VDM\Component\JoomEngineMcp\Administrator\Service;
 
 
+use Joomla\CMS\Application\ApiApplication;
 use VDM\Component\JoomEngineMcp\Administrator\Contract\PrincipalInterface;
 use VDM\Component\JoomEngineMcp\Administrator\Domain\OperationException;
 
 
 /**
- * Check native article/banner create ACL before claiming an outbound mutation.
+ * Check native create ACL before claiming an outbound mutation.
  *
  * The component's API adapter forwards the current Joomla identity's token.
  * This preflight does not replace the native controller's final authorization.
@@ -40,6 +41,17 @@ final class NativeCreateAccess
 			|| ($request['method'] ?? '') !== 'POST')
 		{
 			return;
+		}
+
+		// Joomla 6.2.1 introduced active-route checks in ApiDispatcher.
+		// Check at request time so a Joomla upgrade needs no catalogue refresh.
+		if (JcbLanguageTranslation::isCreate($binding['configuration'])
+			&& method_exists(ApiApplication::class, 'getActiveRoute')
+			&& !$principal->authorise('core.api', 'com_componentbuilder'))
+		{
+			throw new OperationException('NATIVE_CREATE_DENIED',
+				'The Joomla user needs API access (core.api) to Joomla Component Builder. No mutation was submitted.',
+				['action' => 'core.api', 'asset' => 'com_componentbuilder', 'mutationSubmitted' => false]);
 		}
 
 		$component = match ($request['path'] ?? '')

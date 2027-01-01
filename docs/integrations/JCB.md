@@ -4,11 +4,32 @@
 
 For an existing language translation, omit `source` and supply the intended translation values. The MCP uses the installed JCB form descriptors to preserve the immutable source while avoiding Joomla API backfill of the disabled field. Planning reads and binds the original source; read-back must confirm it remained unchanged before the execution lease is released. Non-null source changes are rejected before mutation. A missing or changed source is never reported as verified.
 
-After updating, refresh the installed catalogue in administrator Operations or run `joomla:mcp:jcb-sync`. The refresh exposes disabled/read-only XML metadata and the legacy source-create diagnostic. Existing form descriptors already support the PATCH compatibility rule, but the new create diagnostic requires refreshed definitions. A native JCB model correction enabling the source in API creation removes the legacy diagnostic on the next refresh; static XML annotations do not override native runtime form policy.
+To create a translation, install [JCB with API source creation](https://github.com/extension-builder/joomla/pull/82)
+and refresh the installed catalogue in Operations or run
+`php cli/joomla.php joomla:mcp:jcb-sync`. The API identity needs the existing MCP
+and component permissions, `jcb.write` approval, `language_translation.access`
+and `language_translation.create`. Joomla 6.2.1 also requires `core.api` for
+`com_componentbuilder`. Planning requires a matching native GET by numeric ID.
+Optional `components`, `modules` and `plugins` each accept up to 1,000 JCB GUIDs
+in order. Both clients normalize GUID case and preserve the source exactly.
+Use the discovered create action with a
+nonblank source. Omit record IDs. For example, the following input preserves
+the formatting placeholder.
 
-Creating a new translation remains unavailable when the installed JCB API form disables its source without an observed model adjustment. That known legacy contract fails during preflight, without acquiring a write lease. Update the native JCB API form before attempting creation; the MCP does not modify installed JCB files or create an empty source as a workaround. Existing uncertain executions still require administrator inspection and reconciliation in Operations and are never automatically cleared or retried.
+```json
+{
+  "data": {
+    "source": "Sent to %s",
+    "translation": {
+      "translation0": {"language": "nl-NL", "translation": "Verstuurd naar %s"}
+    }
+  }
+}
+```
 
-The [native translation source investigation](../testing/native-language-translation.md) records the current upstream source, the tested API-only form-policy proposal, and the remaining installed acceptance required to close issue #46. Catalogue refresh recognizes a literal source-enabling adjustment; an assignment that disables the source or whose value is unknown cannot remove the preflight guard.
+An unmodified JCB 6.2.1 installation still blocks creation before an execution
+or lease. Existing uncertain executions require explicit reconciliation in
+Operations. See the [installed regression and compatibility notes](../testing/native-language-translation.md).
 
 ## Generated component API compatibility objective
 

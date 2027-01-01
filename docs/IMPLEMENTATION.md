@@ -31,6 +31,17 @@ also reproduced a restricted user's 403 from Joomla's component-level
 checks passed with grants scoped to the tested components, including
 denial when the MCP component permission is missing.
 
+## Translation creation — issue #46
+
+With [native JCB PR #82](https://github.com/extension-builder/joomla/pull/82)
+installed, catalogue synchronization exposes a required source on POST alone.
+Planning requires a matching numeric item read and checks component API access
+on Joomla versions that enforce it. Both clients validate ordered component,
+module and plugin GUID lists and compare them independently of letter case.
+The installed Joomla 6.2.1 regression passed 43 native ACL and lifecycle
+checks and 16 authenticated MCP checks. The [acceptance notes](testing/native-language-translation.md)
+cover the older form, independent read-back and [TypeScript parity](https://github.com/joomengine/joomla-mcp/pull/95).
+
 ## Open-issue stabilization — 9 November 2026
 
 Native article image and category media comparisons now remove only the exact
@@ -63,16 +74,11 @@ and restricted-user article/banner creation. Their live results are tracked in
 the linked stabilization PR; recording tests alone are not installed acceptance.
 TypeScript parity is tracked in [joomla-mcp PR #77](https://github.com/joomengine/joomla-mcp/pull/77).
 
-Existing JCB translation updates remain fixed. The remaining native source-create
-requirement and a tested upstream proposal are documented in
-[native language translation source](testing/native-language-translation.md).
-Creation is not marked resolved while the installed JCB form still disables source.
-
 ## JCB language translation source — issue #46
 
 Existing language translations can be updated while retaining their disabled, read-only source. The API request explicitly supplies `source: null` only for the observed JCB translation update binding: Joomla skips backfilling that field, native Registry/Form filtering omits the null, and the model binds the remaining validated fields onto the existing table row. Planning requires a source snapshot and discloses preservation; independent read-back must show the original source. A changed or unobservable source keeps the execution uncertain. Explicit source edits fail before an execution is claimed. No HTTP failure is reclassified based solely on its message.
 
-Native disabled and read-only form flags are exposed in the input schema. Refresh installed JCB API definitions through Operations or `joomla:mcp:jcb-sync` after updating. Creating a language translation with a disabled source remains an upstream API-form limitation and is rejected during preflight when the observed model has no source disabled-attribute adjustment; this compatibility path does not create empty sources or modify installed JCB code. Previously uncertain executions are not rewritten.
+Native disabled and read-only form flags are exposed in the input schema. Refresh installed JCB API definitions through Operations or `joomla:mcp:jcb-sync` after updating. Creating a language translation with a disabled source remains an upstream API-form limitation and is rejected during preflight unless the installed model confirms the API creation policy; this compatibility path does not create empty sources or modify installed JCB code. Previously uncertain executions are not rewritten.
 
 Local recording contracts cover source-preserving PATCH bodies, plan disclosure, pre-dispatch source-edit rejection, independent source verification, missing snapshots and idempotent replay. The golden-image workflow now reproduces the original native PATCH failure, then requires the authenticated MCP update, independent SQL read-back, lease release, idempotent replay and native cleanup against the exact supplied API-enabled JCB package. Recording contracts alone do not establish live persistence.
 

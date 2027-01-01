@@ -11,6 +11,7 @@ namespace VDM\Component\JoomEngineMcp\Administrator\Jcb;
 
 use SimpleXMLElement;
 use VDM\Component\JoomEngineMcp\Administrator\Domain\OperationException;
+use VDM\Component\JoomEngineMcp\Administrator\Service\JcbLanguageTranslation;
 use VDM\Component\JoomEngineMcp\Administrator\Service\Json;
 
 
@@ -195,29 +196,95 @@ final class FormContracts
 			'generation' => $generation, 'native_required_adjustments' => $dynamicRequired,
 			'provenance' => ['model' => $binding['model'], 'form' => $binding['form'], 'sources' => array_values($this->sources)]];
 
-		if ($binding['form'] === 'language_translation' && strtolower($binding['model']) === 'language_translation'
-			&& ($tree['fields']['source']['disabled'] ?? false) && ($tree['fields']['source']['readonly'] ?? false))
-		{
-			$adjusted = false;
+		$translation = ($route['defaults']['component'] ?? '') === 'com_componentbuilder'
+			&& $binding['form'] === 'language_translation' && strtolower($binding['model']) === 'language_translation';
+		$create = $translation && ($route['method'] ?? '') === 'POST' && ($route['controller'] ?? '') === 'language_translation.add'
+			&& ($route['route'] ?? '') === '/v1/componentbuilder/language_translations';
+		$edit = $translation && ($route['method'] ?? '') === 'PATCH' && ($route['controller'] ?? '') === 'language_translation.edit'
+			&& ($route['route'] ?? '') === '/v1/componentbuilder/language_translations/:id';
 
-			foreach (self::callArguments(self::method($modelTokens, 'getForm'), 'setFieldAttribute') as $arguments)
+		if ($create || $edit)
+		{
+			foreach (JcbLanguageTranslation::SELECTORS as $name)
 			{
-				if (self::literal($arguments[0] ?? []) === 'source' && self::literal($arguments[1] ?? []) === 'disabled'
-					&& in_array(strtolower(self::literal($arguments[2] ?? []) ?? 'unknown'), ['false', '0', ''], true))
+				if (isset($tree['fields'][$name]))
 				{
-					$adjusted = true;
+					$contract['schema']['properties'][$name] = ['type' => 'array', 'maxItems' => 1000,
+						'items' => ['type' => 'string', 'format' => 'uuid']] + $schema['properties'][$name];
 				}
 			}
+		}
 
-			// The legacy form cannot create a source. A native model adjustment
-			// removes this diagnostic after synchronization; runtime validation then
-			// remains authoritative rather than freezing the old XML restriction.
-			$contract['source_create_disabled'] = !$adjusted;
+		if ($create)
+		{
+			$contract['source_create_disabled'] = !isset($tree['fields']['source'])
+				|| !self::allowsTranslationSource($modelTokens);
+
+			if (!$contract['source_create_disabled'])
+			{
+				// The native POST form overrides the administrator XML. Keep every
+				// other route's descriptors, including immutable PATCH, untouched.
+				$contract['fields']['source'] = ['disabled' => false, 'readonly' => false, 'required' => true]
+					+ $tree['fields']['source'];
+				$contract['schema']['properties']['source'] = ['type' => 'string', 'minLength' => 1,
+					'description' => 'Required source text for a new language translation. It cannot be changed after creation.'];
+				$contract['schema']['required'] = array_values(array_unique([...($schema['required'] ?? []), 'source']));
+			}
 		}
 
 		$contract['fingerprint'] = hash('sha256', Json::canonical($contract));
 
 		return $contract;
+	}
+
+	/**
+	 * Check the declared JCB API policy and its literal getForm adjustments.
+	 *
+	 * @param array $tokens Significant tokens from the installed item model.
+	 * @return bool Whether the reviewed create policy is present and unambiguous.
+	 * @since [[[NEXT_VERSION]]]
+	 */
+	private static function allowsTranslationSource(array $tokens): bool
+	{
+		$declared = false;
+
+		foreach ($tokens as $index => $token)
+		{
+			if (is_array($token) && $token[0] === T_CONST
+				&& self::text($tokens[$index + 1] ?? '') === 'API_SOURCE_POLICY'
+				&& self::text($tokens[$index + 2] ?? '') === '='
+				&& self::literal([$tokens[$index + 3] ?? null]) === 'create'
+				&& self::text($tokens[$index + 4] ?? '') === ';')
+			{
+				$declared = true;
+				break;
+			}
+		}
+
+		if (!$declared)
+		{
+			return false;
+		}
+
+		$expected = ['disabled' => 'false', 'readonly' => 'false', 'required' => 'true'];
+		$seen = [];
+
+		foreach (self::callArguments(self::method($tokens, 'getForm'), 'setFieldAttribute', '$form') as $arguments)
+		{
+			$name = self::literal($arguments[1] ?? []);
+
+			if (self::literal($arguments[0] ?? []) === 'source' && isset($expected[$name]))
+			{
+				if (count($arguments) !== 3 || self::literal($arguments[2]) !== $expected[$name])
+				{
+					return false;
+				}
+
+				$seen[$name] = true;
+			}
+		}
+
+		return count($seen) === count($expected);
 	}
 
 	/**
