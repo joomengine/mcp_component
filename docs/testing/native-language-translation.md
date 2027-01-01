@@ -32,17 +32,20 @@ The golden-image workflow runs three independent checks against disposable rows.
    edit adapter, replay and cleanup.
 2. After the native JCB upgrade and synchronization, `translation-create-acl.php`
    checks the native API with a non-administrator. Read access alone yields
-   no capability and cannot create. After granting create, missing, empty
+   no capability and cannot create. Check the dispatcher’s API grant on
+   Joomla 6.2.1 and compatibility with older dispatchers. After granting
+   create, missing, empty
    and blank sources must fail without a row. The test saves, reads, edits,
    trashes and deletes a translation, then restores the account and ACLs.
 3. `translation-create.php` uses authenticated MCP plans and approvals. It
-   checks the exact source, component GUID and named Dutch translation in
+   checks the exact source, an uppercase component GUID normalized to lowercase
+   and a named Dutch translation in
    the database, including the %s placeholder. Each operation requires
    verified read-back, lease release and idempotent replay.
 
 Local reproduction on Joomla 6.2.1 with PHP 8.4.27 and MariaDB 11.8 gave HTTP
 500 on the original JCB 6.2.1 create. Installing the component at
-`a8fc075ecd45dcd99bf34a3bcc7ed00f0c8f77cb` passed 37 native checks and 16 MCP
+`a1d39ada76aadf1c5d461bea302e6f8dd8d5354e` passed 43 native checks and 16 MCP
 checks. Both TypeScript transports also completed the lifecycle against that
 installation, including the restricted reader. This verifies the tested source
 revision. Distribution still requires releases of the affected projects.

@@ -8,7 +8,11 @@ To create a translation, install [JCB with API source creation](https://github.c
 and refresh the installed catalogue in Operations or run
 `php cli/joomla.php joomla:mcp:jcb-sync`. The API identity needs the existing MCP
 and component permissions, `jcb.write` approval, `language_translation.access`
-and `language_translation.create`. Use the discovered create action with a
+and `language_translation.create`. Joomla 6.2.1 also requires `core.api` for
+`com_componentbuilder`. Planning requires a matching native GET by numeric ID.
+Optional `components`, `modules` and `plugins` each accept up to 1,000 JCB GUIDs
+in order. Both clients normalize GUID case and preserve the source exactly.
+Use the discovered create action with a
 nonblank source. Omit record IDs. For example, the following input preserves
 the formatting placeholder.
 

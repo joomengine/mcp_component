@@ -4,7 +4,10 @@
 
 With [native JCB PR #82](https://github.com/extension-builder/joomla/pull/82)
 installed, catalogue synchronization exposes a required source on POST alone.
-The installed Joomla 6.2.1 regression passed 37 native ACL and lifecycle
+Planning requires a matching numeric item read and checks component API access
+on Joomla versions that enforce it. Both clients validate ordered component,
+module and plugin GUID lists and compare them independently of letter case.
+The installed Joomla 6.2.1 regression passed 43 native ACL and lifecycle
 checks and 16 authenticated MCP checks. The [acceptance notes](testing/native-language-translation.md)
 cover the older form, independent read-back and [TypeScript parity](https://github.com/joomengine/joomla-mcp/pull/95).
 

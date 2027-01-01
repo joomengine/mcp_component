@@ -614,7 +614,23 @@ final class ActionExecutor
 			CustomFields::validateValues($input, $resolved['custom_fields']);
 		}
 
-		return $this->schemas->input($input, $document);
+		$input = $this->schemas->input($input, $document);
+		$config = $resolved['binding']['configuration'];
+
+		if ($resolved['binding']['track'] === 'api' && is_array($input['data'] ?? null)
+			&& (JcbLanguageTranslation::isCreate($config) || JcbLanguageTranslation::preservesSource($config)))
+		{
+			foreach (JcbLanguageTranslation::SELECTORS as $name)
+			{
+				if (array_key_exists($name, $input['data']))
+				{
+					$input['data'][$name] = JcbLanguageTranslation::guids($input['data'][$name])
+						?? throw new OperationException('INVALID_INPUT', 'Expected a list of up to 1000 JCB GUIDs for ' . $name . '.');
+				}
+			}
+		}
+
+		return $input;
 	}
 
 	/**
@@ -862,6 +878,15 @@ final class ActionExecutor
 	private function verificationPolicy(array $resolved, ?array $expected = null): ?array
 	{
 		$rule = $this->verification($resolved);
+		$config = $resolved['binding']['configuration'];
+		$translation = $resolved['binding']['track'] === 'api' && JcbLanguageTranslation::isCreate($config);
+
+		if ($translation && (empty($config['read_action']) || ($rule['read_action'] ?? null) !== $config['read_action']
+			|| ($rule['operation'] ?? '') !== 'create' || ($rule['identity_type'] ?? '') !== 'integer'
+			|| ($rule['primary_key'] ?? '') !== 'id' || ($rule['read_input_key'] ?? '') !== 'id'))
+		{
+			throw new OperationException('PREFLIGHT_FAILED', 'Creating a language translation requires independent read-back by numeric ID. Synchronize the installed JCB API catalogue.');
+		}
 
 		if ($resolved['binding']['track'] !== 'api' || !isset($rule['identity_type']) || empty($rule['read_action']))
 		{
@@ -874,6 +899,15 @@ final class ActionExecutor
 		}
 
 		$read = $this->resolve($rule['read_action'], 'api', 'read');
+		$reader = $read['binding']['configuration'];
+
+		if ($translation && (($reader['method'] ?? '') !== 'GET' || ($reader['route'] ?? '') !== $config['route'] . '/:id'
+			|| ($reader['authentication'] ?? '') !== $config['authentication']
+			|| ($reader['route_parameters'] ?? []) !== [['name' => 'id', 'kind' => 'positive-integer']]))
+		{
+			throw new OperationException('PREFLIGHT_FAILED', 'The configured read action must retrieve the created JCB language translation by ID.');
+		}
+
 		$policy = ['action' => $read['action']['name'], 'revision' => $read['revision']];
 
 		if ($expected !== null && Json::canonical($policy) !== Json::canonical($expected))
@@ -1287,21 +1321,20 @@ final class ActionExecutor
 
 		foreach ($desired as $field => $value)
 		{
-			// Both the new and the preserved source require exact read-back, even
-			// when a customized catalogue marks this field as a request control.
-			if ($verifySource && $field === 'source')
+			// Never waive read-back of a source or its requested associations.
+			if ($verifySource && ($field === 'source' || in_array($field, JcbLanguageTranslation::SELECTORS, true)))
 			{
-				if (!array_key_exists('source', $record))
+				if (!array_key_exists($field, $record))
 				{
-					$unobservable[] = 'source';
+					$unobservable[] = $field;
 				}
-				elseif ($record['source'] === $value)
+				elseif (($field === 'source' ? $record[$field] : JcbLanguageTranslation::guids($record[$field])) === $value)
 				{
-					$matched[] = 'source';
+					$matched[] = $field;
 				}
 				else
 				{
-					$different[] = 'source';
+					$different[] = $field;
 				}
 
 				continue;
@@ -1357,10 +1390,10 @@ final class ActionExecutor
 			$verification['preservedFields'][] = 'source';
 		}
 
-		if ($verifySource && in_array('source', $unobservable, true))
+		if ($verifySource && array_intersect(['source', ...JcbLanguageTranslation::SELECTORS], $unobservable))
 		{
 			$verification['status'] = 'uncertain';
-			$verification['reason'] = 'The source string could not be read back. Reconcile the language translation before another write.';
+			$verification['reason'] = 'The source or its requested associations could not be read back. Reconcile the language translation before another write.';
 		}
 
 		if ($controls !== [])

@@ -24,6 +24,38 @@ use VDM\Component\JoomEngineMcp\Administrator\Domain\OperationException;
  */
 final class JcbLanguageTranslation
 {
+	/** @var string[] Native multi-select fields that store ordered GUIDs. @since [[[NEXT_VERSION]]] */
+	public const SELECTORS = ['components', 'modules', 'plugins'];
+
+	/**
+	 * Preserve selection order while normalizing the case of native JCB GUIDs.
+	 *
+	 * @param mixed $values Submitted or independently read selector values.
+	 * @return ?array Canonical GUID list or null for an invalid selector.
+	 * @since [[[NEXT_VERSION]]]
+	 */
+	public static function guids(mixed $values): ?array
+	{
+		if (!is_array($values) || !array_is_list($values) || count($values) > 1000)
+		{
+			return null;
+		}
+
+		foreach ($values as $index => $value)
+		{
+			$guid = ApiWriteVerification::identity($value, 'guid');
+
+			if ($guid === null)
+			{
+				return null;
+			}
+
+			$values[$index] = $guid;
+		}
+
+		return $values;
+	}
+
 	/**
 	 * Identify the native JCB collection POST independently of its form version.
 	 *

@@ -507,6 +507,73 @@ $check($result['verification']['status'] === 'verified' && $result['verification
 // The native item exposes the GUID lists and named translation rows as attributes.
 // A POST echo alone cannot prove the approved source or its associations survived.
 $createForm = $translationForm + ['source_create_disabled' => false];
+foreach (['missing', 'mismatched', 'wrong type', 'wrong route'] as $broken)
+{
+	$f = $fixture('integer', [], [], false, [], $createForm);
+	$binding = $f['catalogue']->action('generated.widgets.create')['binding'];
+	$config = $binding['configuration'];
+	$params = $binding['params'];
+
+	if ($broken === 'missing')
+	{
+		unset($config['read_action']);
+		$params = (object) [];
+	}
+	elseif ($broken === 'mismatched')
+	{
+		$config['read_action'] = 'other.get';
+	}
+	elseif ($broken === 'wrong type')
+	{
+		$params['verification']['identity_type'] = 'guid';
+	}
+	else
+	{
+		$binding = $f['catalogue']->action('generated.widgets.get')['binding'];
+		$config = $binding['configuration'];
+		$config['route'] = '/v1/other/widgets/:id';
+		$params = $binding['params'];
+	}
+
+	$f['store']->update('binding', ['configuration' => Json::encode($config), 'params' => Json::encode($params)], ['id' => $binding['id']]);
+	$f['catalogue']->refresh();
+
+	try
+	{
+		$f['executor']->plan('generated.widgets.create', ['data' => ['source' => 'Read this back']], Json::uuid());
+		throw new RuntimeException('An invalid item read entered an approved plan.');
+	}
+	catch (OperationException $error)
+	{
+		$check($error->getIdentifier() === 'PREFLIGHT_FAILED' && $f['http']->requests === []
+			&& $f['store']->find('lease') === [] && $f['store']->find('plan') === [], 'Reject unsafe translation verification before claim: ' . $broken);
+	}
+}
+
+foreach (['create', 'update'] as $operation)
+{
+	$f = $fixture('integer', ['id' => 87, 'source' => 'Message', 'components' => [$guid]], ['id' => 87], false, [], $createForm);
+	$input = $operation === 'create' ? ['data' => ['source' => 'Message']] : ['id' => 87];
+	foreach (['components' => [42], 'plugins' => [null], 'modules' => ['invalid']] as $name => $invalid)
+	{
+		$input['data'][$name] = $invalid;
+		try
+		{
+			$f['executor']->plan('generated.widgets.' . $operation, $input, Json::uuid());
+			throw new RuntimeException('Invalid translation selector entered an approved plan.');
+		}
+		catch (OperationException $error)
+		{
+			$check($error->getIdentifier() === 'INVALID_INPUT' && $f['http']->writes === 0, 'Reject malformed GUIDs in ' . $name);
+		}
+		unset($input['data'][$name]);
+	}
+	$input['data']['components'] = [strtoupper($guid)];
+	$run($f, $operation, $input, 'verified');
+	$write = array_values(array_filter($f['http']->requests, static fn (array $request): bool => $request['method'] !== 'GET'))[0];
+	$check(Json::decode($write['body'])['components'] === [$guid], 'Canonicalize a translation selector before the native ' . $operation);
+}
+
 $createData = ['source' => 'Sent to %s', 'components' => [$guid], 'modules' => [Json::uuid()], 'plugins' => [Json::uuid()],
 	'translation' => ['translation0' => ['language' => 'nl-NL', 'translation' => 'Verstuurd naar %s']]];
 $created = ['id' => 87] + $createData;

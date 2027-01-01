@@ -79,7 +79,7 @@ try
 		'reason' => 'Disposable installed source creation regression']);
 	$grant = $client->tool('joomla_permission_approve', ['requestId' => $permission['requestId'], 'acknowledgement' => $permission['acknowledgement']]);
 	$grantId = $grant['id'] ?? $grant['grantId'];
-	$id = $write('create', ['data' => compact('source', 'components', 'translation')]);
+	$id = $write('create', ['data' => ['components' => array_map('strtoupper', $components)] + compact('source', 'translation')]);
 	$rows = $stored();
 	$check($id > 0 && count($rows) === 1 && (int) $rows[0]['id'] === $id && $rows[0]['source'] === $source
 		&& Json::decode($rows[0]['components']) === $components

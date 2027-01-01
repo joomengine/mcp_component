@@ -40,7 +40,7 @@ jobs:
         uses: actions/checkout@v7
         with:
           repository: extension-builder/joomla
-          ref: a8fc075ecd45dcd99bf34a3bcc7ed00f0c8f77cb
+          ref: a1d39ada76aadf1c5d461bea302e6f8dd8d5354e
           path: build/jcb-translation-source
           persist-credentials: false
       - name: Check out the reviewed console plugin under test

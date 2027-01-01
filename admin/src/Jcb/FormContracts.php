@@ -11,6 +11,7 @@ namespace VDM\Component\JoomEngineMcp\Administrator\Jcb;
 
 use SimpleXMLElement;
 use VDM\Component\JoomEngineMcp\Administrator\Domain\OperationException;
+use VDM\Component\JoomEngineMcp\Administrator\Service\JcbLanguageTranslation;
 use VDM\Component\JoomEngineMcp\Administrator\Service\Json;
 
 
@@ -195,10 +196,26 @@ final class FormContracts
 			'generation' => $generation, 'native_required_adjustments' => $dynamicRequired,
 			'provenance' => ['model' => $binding['model'], 'form' => $binding['form'], 'sources' => array_values($this->sources)]];
 
-		if (($route['method'] ?? '') === 'POST' && ($route['controller'] ?? '') === 'language_translation.add'
-			&& ($route['route'] ?? '') === '/v1/componentbuilder/language_translations'
-			&& ($route['defaults']['component'] ?? '') === 'com_componentbuilder'
-			&& $binding['form'] === 'language_translation' && strtolower($binding['model']) === 'language_translation')
+		$translation = ($route['defaults']['component'] ?? '') === 'com_componentbuilder'
+			&& $binding['form'] === 'language_translation' && strtolower($binding['model']) === 'language_translation';
+		$create = $translation && ($route['method'] ?? '') === 'POST' && ($route['controller'] ?? '') === 'language_translation.add'
+			&& ($route['route'] ?? '') === '/v1/componentbuilder/language_translations';
+		$edit = $translation && ($route['method'] ?? '') === 'PATCH' && ($route['controller'] ?? '') === 'language_translation.edit'
+			&& ($route['route'] ?? '') === '/v1/componentbuilder/language_translations/:id';
+
+		if ($create || $edit)
+		{
+			foreach (JcbLanguageTranslation::SELECTORS as $name)
+			{
+				if (isset($tree['fields'][$name]))
+				{
+					$contract['schema']['properties'][$name] = ['type' => 'array', 'maxItems' => 1000,
+						'items' => ['type' => 'string', 'format' => 'uuid']] + $schema['properties'][$name];
+				}
+			}
+		}
+
+		if ($create)
 		{
 			$contract['source_create_disabled'] = !isset($tree['fields']['source'])
 				|| !self::allowsTranslationSource($modelTokens);

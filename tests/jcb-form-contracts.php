@@ -263,7 +263,7 @@ PHP);
 	$write('api/src/Controller/Language_translationController.php', '<?php class Language_translationController extends ApiController { public function getModel($name = "", $prefix = "", $config = []) { $name = "language_translation"; return parent::getModel($name, $prefix, $config); } }');
 	$translationModel = '<?php class Language_translationModel extends AdminModel { public function getForm($data = [], $loadData = true) { $form = $this->loadForm("com_componentbuilder.language_translation", "language_translation", []); %s return $form; } }';
 	$write('admin/src/Model/Language_translationModel.php', sprintf($translationModel, ''));
-	$write('admin/forms/language_translation.xml', '<form><field name="source" type="textarea" disabled="true" readonly="true" /></form>');
+	$write('admin/forms/language_translation.xml', '<form><field name="source" type="textarea" disabled="true" readonly="true" /><field name="components" type="list" multiple="true" /></form>');
 	$translationRoute = ['controller' => 'language_translation.add', 'method' => 'POST',
 		'route' => '/v1/componentbuilder/language_translations', 'defaults' => ['component' => 'com_componentbuilder']];
 	$legacy = $contracts->forRoute($translationRoute);
@@ -301,6 +301,9 @@ PHP);
 		'route' => '/v1/componentbuilder/language_translations/:id'] + $translationRoute);
 	$check(!isset($patch['schema']['required']) && $patch['schema']['properties']['source']['readOnly']
 		&& $patch['fields']['source']['disabled'], 'Edit descriptions still protect source.');
+	$check($updated['schema']['properties']['components']['items'] === ['type' => 'string', 'format' => 'uuid']
+		&& $updated['schema']['properties']['components'] === $patch['schema']['properties']['components'],
+		'Create and edit expose the same ordered GUID selectors.');
 	$other = $contracts->forRoute(['defaults' => ['component' => 'com_example']] + $translationRoute);
 	$check(!isset($other['source_create_disabled']) && $other['schema']['properties']['source']['readOnly'],
 		'A different component cannot acquire a JCB-specific contract.');

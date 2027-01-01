@@ -15,7 +15,10 @@ use Joomla\CMS\User\User;
 use Joomla\CMS\User\UserFactoryInterface;
 use Joomla\Database\DatabaseInterface;
 use Joomla\Registry\Registry;
+use VDM\Component\JoomEngineMcp\Administrator\Domain\OperationException;
+use VDM\Component\JoomEngineMcp\Administrator\Security\JoomlaPrincipal;
 use VDM\Component\JoomEngineMcp\Administrator\Service\Json;
+use VDM\Component\JoomEngineMcp\Administrator\Service\NativeCreateAccess;
 
 require dirname(__DIR__) . '/integration/bootstrap.php';
 $base = (string) getenv('MCP_TEST_BASE_URL');
@@ -127,6 +130,36 @@ try
 	$rules('com_componentbuilder', ['language_translation.create' => true, 'language_translation.edit' => true,
 		'language_translation.edit.state' => true, 'language_translation.delete' => true]);
 	$check(!$user->authorise('core.admin') && !$user->authorise('core.admin', 'com_componentbuilder'), 'The author has no administrative privileges');
+	// Joomla 6.2.1 added component API permission checks to its dispatcher.
+	$path = '/v1/componentbuilder/language_translations';
+	$binding = ['track' => 'api', 'handler' => 'api.request', 'configuration' => ['route' => $path,
+		'method' => 'POST', 'operation' => 'create', 'authentication' => 'joomla-api-token']];
+	$preflight = static function () use ($container, $user, $binding, $path): void
+	{
+		$identity = $container->get(UserFactoryInterface::class)->loadUserById((int) $user->id);
+		NativeCreateAccess::requireAllowed($binding, ['method' => 'POST', 'path' => $path], new JoomlaPrincipal($identity));
+	};
+	$rules('com_componentbuilder', ['core.manage' => true, 'core.api' => false]);
+	if (version_compare(JVERSION, '6.2.1', '>='))
+	{
+		$request('POST', 403, body: $body);
+		try
+		{
+			$preflight();
+			throw new RuntimeException('Preflight ignored a denied component API permission.');
+		}
+		catch (OperationException $error)
+		{
+			$check($error->getIdentifier() === 'NATIVE_CREATE_DENIED' && $count() === $initial, 'Deny missing core.api before claiming a write');
+		}
+	}
+	else
+	{
+		$preflight();
+		$request('GET', 200, advertise: true);
+	}
+	$rules('com_componentbuilder', ['core.api' => true]);
+	$preflight();
 	$request('GET', 200, advertise: true);
 	foreach (['missing' => [], 'empty' => ['source' => ''], 'blank' => ['source' => " \t "]] as $case => $invalid)
 	{
